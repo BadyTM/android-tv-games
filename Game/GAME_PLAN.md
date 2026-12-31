@@ -1,0 +1,68 @@
+# Game plan
+
+**Goal:** a board game for two people on the couch, passing one remote.
+Personal use only.
+**Working title:** Game.
+
+## Rules, version 1
+Defaults to start with. Change them here first, then in code and tests.
+
+**Setup**
+- Track of 40 fields, 4 colors, 4 pieces per color, 4 home fields per color.
+- Player 1 has red and yellow, player 2 has blue and green.
+- Turn order: red, blue, yellow, green, so the players alternate.
+
+**Turn**
+- One six-sided die. A 6 gives another roll after the move.
+- With no piece on the track and no legal move at home, up to 3 rolls to get
+  a 6.
+- A 6 can bring a piece onto its start field. It is not mandatory if another
+  move is legal.
+- If any move is legal, one must be made. Otherwise the turn passes.
+
+**Landing**
+- Landing on an opponent's piece sends it back to its yard.
+- A field with your own piece, of either of your colors, is blocked.
+- Passing over pieces is allowed, on the track and at home.
+- Home needs an exact count. Moves beyond the last home field are illegal.
+
+**End**
+- A color with all 4 pieces home is skipped.
+- The player who gets both colors home first wins.
+
+## Controls
+- OK: roll the die, confirm the selected piece.
+- Left / Right: switch between pieces that can move.
+- Back: pause menu (continue, new game, quit).
+
+## Phases
+
+### Phase 1: foundation (current)
+- [ ] Git repo in the parent folder (if missing), first commit of the clean template
+- [ ] Manifest set up for TV, with a simple original banner
+- [ ] `MainActivity` and `GameView` drawing the empty board
+- [ ] All rules above in `rules/`, covered by unit tests
+- [ ] Unused template dependencies and example tests removed
+- [ ] Tests and debug build pass
+
+**Check:** the app starts in the TV emulator and shows the whole board.
+
+### Phase 2: playable
+- [ ] Pieces, die, current player and selected piece are drawn
+- [ ] Full game playable with the remote, from first roll to win screen
+- [ ] Pause menu
+
+**Check:** one full game can be finished with the remote only.
+
+### Phase 3: feel
+- [ ] Piece and die animations, short enough not to slow the game
+- [ ] Sounds with a mute option
+- [ ] Save on pause and resume after restart
+
+### Phase 4: optional twists, only when Mirek asks
+- Two dice and a choice of which piece uses which
+- Special fields: shield, swap places, extra roll
+- Short mode with fewer pieces
+
+## Not doing
+Online play, accounts, AI opponents, phone controllers, store release.

@@ -1,0 +1,33 @@
+# Game
+
+Ludo-style board game ("Člověče, nezlob se") for 2 players sharing one TV
+remote. Shared TV and environment rules are in `../CLAUDE.md`.
+Rules of the game and phases are in `GAME_PLAN.md`.
+
+## Tech
+- Kotlin only. Drawing with a custom `View` + `Canvas`, no Compose, no game engine.
+- In-game text in English, kept in `res/values/strings.xml`.
+- Package `en.game`, min SDK 26, one module: `app`.
+- AGP 9 has built-in Kotlin support. Don't add the
+  `org.jetbrains.kotlin.android` plugin.
+- Library versions live in `gradle/libs.versions.toml`.
+- Ask before adding any runtime library.
+
+## Architecture
+Sources in `app/src/main/java/en/game/`:
+- `rules/`: game state, legal moves, applying moves. Pure Kotlin, no
+  `android.*` imports. State is immutable, dice are injected.
+- `ui/`: `GameView` (drawing, key input), board geometry.
+- `MainActivity`: only hosts the view and handles the lifecycle.
+
+The UI never decides rules. It asks `rules/` for legal moves and draws the
+resulting state.
+
+## Commands
+Run from this folder (in PowerShell use `.\gradlew`):
+- Tests: `./gradlew testDebugUnitTest`
+- Debug APK: `./gradlew assembleDebug`
+- Install to the running emulator or stick: `./gradlew installDebug`
+
+## Git
+This folder is part of the shared repo in the parent folder. See `../CLAUDE.md`.

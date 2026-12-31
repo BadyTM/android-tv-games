@@ -85,7 +85,7 @@ class GameSessionTest {
     }
 
     @Test
-    fun `pause keeps the game and its selection`() {
+    fun `back opens the main menu and keeps the game and its selection`() {
         val session = session(6, 6, 6)
         session.pressOk(5)
         session.right()
@@ -93,13 +93,12 @@ class GameSessionTest {
         val move = session.selectedMove
 
         session.back()
-        assertTrue(session.isMenuOpen)
+        assertEquals(Menu.MAIN, session.menu)
+        assertEquals(MenuItem.CONTINUE, session.menuItems[session.selectedMenuIndex])
         session.right()
-        session.ok() // Continue
-        assertFalse(session.isMenuOpen)
-        session.back()
-        session.back()
-        assertFalse(session.isMenuOpen)
+        session.ok()
+        assertNull(session.menu)
+        assertEquals(0, quits)
         assertEquals(state, session.state)
         assertEquals(move, session.selectedMove)
     }
@@ -169,27 +168,6 @@ class GameSessionTest {
         assertEquals(state, session.gameToSave)
         session.choose(MenuItem.CONTINUE)
         assertEquals(state, session.state)
-
-        session.back()
-        session.choose(MenuItem.NEW_GAME)
-        session.back()
-        assertEquals(Menu.PAUSE, session.menu)
-    }
-
-    @Test
-    fun `pause leads to the main menu, which offers to continue`() {
-        val session = session(6)
-        session.ok()
-        val state = session.state
-        session.back()
-        session.choose(MenuItem.MAIN_MENU)
-        assertEquals(Menu.MAIN, session.menu)
-        assertEquals(MenuItem.CONTINUE, session.menuItems.first())
-        session.ok()
-        assertNull(session.menu)
-        assertEquals(state, session.state)
-        assertEquals(Prompt.CHOOSE_PIECE, session.prompt)
-        assertEquals(0, quits)
     }
 
     @Test

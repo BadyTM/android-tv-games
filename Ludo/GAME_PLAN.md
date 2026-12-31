@@ -43,8 +43,8 @@ Defaults to start with. Change them here first, then in code and tests.
   game), new game, sound, quit.
 - New game first opens a setup screen: number of players, then play. An
   unfinished game is kept until play is pressed.
-- Back: pause menu (continue, new game, sound, main menu). On the win screen it
-  opens the main menu, in the main menu it quits.
+- Back: opens the main menu, from the game and from the win screen. On the setup
+  screen it goes one step back, in the main menu it quits.
 
 ## Phases
 
@@ -61,7 +61,7 @@ Defaults to start with. Change them here first, then in code and tests.
 ### Phase 2: playable
 - [x] Pieces, die, current player and selected piece are drawn
 - [x] Full game playable with the remote, from first roll to win screen
-- [x] Pause menu
+- [x] Pause menu (later replaced by the main menu)
 
 **Check:** one full game can be finished with the remote only.
 

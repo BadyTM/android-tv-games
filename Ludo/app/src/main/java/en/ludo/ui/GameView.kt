@@ -71,7 +71,6 @@ class GameView(
     private val soundOnText = context.getString(R.string.menu_sound_on)
     private val soundOffText = context.getString(R.string.menu_sound_off)
     private val appName = context.getString(R.string.app_name)
-    private val pausedText = context.getString(R.string.paused)
 
     /** The empty board, drawn once so that animations stay cheap on a weak GPU. */
     private var boardBitmap: Bitmap? = null
@@ -95,8 +94,10 @@ class GameView(
     // Input
 
     fun back() {
+        // While the winning move is still shown, only skip to the win screen.
+        val skipsToWinScreen = animation.isRunning && session.menu == Menu.END
         animation.finish()
-        session.back()
+        if (!skipsToWinScreen) session.back()
         invalidate()
     }
 
@@ -480,10 +481,9 @@ class GameView(
 
         val winner = session.winner
         val title = when {
-            session.menu == Menu.MAIN -> appName
             session.menu == Menu.SETUP -> newGameText
-            winner != null -> winTexts[winner.ordinal]
-            else -> pausedText
+            session.menu == Menu.END && winner != null -> winTexts[winner.ordinal]
+            else -> appName
         }
         canvas.drawText(title, center, top - cellSize * 0.7f, titlePaint)
 

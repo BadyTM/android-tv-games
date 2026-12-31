@@ -11,7 +11,7 @@ import en.ludo.rules.YARD
 /** What the current player is asked to do. */
 enum class Prompt { ROLL, ROLL_AGAIN, TRY_AGAIN, CHOOSE_PIECE, NO_MOVE }
 
-enum class Menu { MAIN, SETUP, PAUSE, END }
+enum class Menu { MAIN, SETUP, END }
 
 enum class MenuItem { CONTINUE, NEW_GAME, PLAYERS, PLAY, SOUND, MAIN_MENU, QUIT }
 
@@ -111,10 +111,8 @@ class GameSession(
 
     fun back() {
         when (menu) {
-            null -> openMenu(Menu.PAUSE)
-            Menu.PAUSE -> closeMenu()
+            null, Menu.END -> openMenu(Menu.MAIN)
             Menu.SETUP -> openMenu(menuBeforeSetup, MenuItem.NEW_GAME)
-            Menu.END -> openMenu(Menu.MAIN)
             Menu.MAIN -> onQuit()
         }
     }
@@ -212,7 +210,6 @@ class GameSession(
         menuItems = when (newMenu) {
             Menu.MAIN -> if (gameToSave != null) listOf(MenuItem.CONTINUE) + MAIN_MENU else MAIN_MENU
             Menu.SETUP -> SETUP_MENU
-            Menu.PAUSE -> PAUSE_MENU
             Menu.END -> END_MENU
         }
         selectedMenuIndex = menuItems.indexOf(selected).coerceAtLeast(0)
@@ -226,7 +223,6 @@ class GameSession(
     private companion object {
         val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
         val SETUP_MENU = listOf(MenuItem.PLAYERS, MenuItem.PLAY)
-        val PAUSE_MENU = listOf(MenuItem.CONTINUE, MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.MAIN_MENU)
         val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.MAIN_MENU)
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import en.ludo.R
+import kotlin.random.Random
 
 /** Short sound effects. Call [release] when the screen is gone. */
 class SoundPlayer(context: Context) {
@@ -20,7 +21,9 @@ class SoundPlayer(context: Context) {
     private val ids = IntArray(Sound.entries.size) { pool.load(context, Sound.entries[it].resource, 1) }
 
     fun play(sound: Sound) {
-        pool.play(ids[sound.ordinal], 1f, 1f, 1, 0, 1f)
+        // Real steps never sound exactly the same.
+        val rate = if (sound == Sound.STEP) 0.94f + Random.nextFloat() * 0.12f else 1f
+        pool.play(ids[sound.ordinal], 1f, 1f, 1, 0, rate)
     }
 
     fun release() = pool.release()

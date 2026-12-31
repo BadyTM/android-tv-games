@@ -9,7 +9,7 @@ rooted in this folder. Never run `git init` inside a game folder.
 ## Projects
 | Folder | What it is | Status |
 |---|---|---|
-| `Game` | Ludo-style board game ("Člověče, nezlob se") for 2 players | Phase 1 |
+| `Ludo` | Ludo-style board game ("Člověče, nezlob se") for 2 players | Phase 1 |
 
 Read the project's own `CLAUDE.md` and `GAME_PLAN.md` before working in it.
 Work only in the project the task is about.
@@ -43,7 +43,7 @@ Work only in the project the task is about.
   passwords, tokens or third-party assets without a suitable license.
 - Keep `README.md` current when a game's status changes.
 - Commit after each finished, tested step. Start the message with the game's
-  folder name, e.g. `Game: add capture rule`.
+  folder name, e.g. `Ludo: add capture rule`.
 - One commit touches one game, plus shared files if needed.
 - Never commit `local.properties`, keystores, build output, passwords or tokens.
 

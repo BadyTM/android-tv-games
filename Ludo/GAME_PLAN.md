@@ -1,8 +1,8 @@
-# Game plan
+# Ludo: game plan
 
 **Goal:** a board game for two people on the couch, passing one remote.
 Personal use only.
-**Working title:** Game.
+**Name:** Ludo.
 
 ## Rules, version 1
 Defaults to start with. Change them here first, then in code and tests.

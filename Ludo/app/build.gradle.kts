@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "en.game"
+    namespace = "en.ludo"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "en.game"
+        applicationId = "en.ludo"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

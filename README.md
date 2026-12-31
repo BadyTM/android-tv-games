@@ -7,7 +7,7 @@ with just the TV remote. A hobby project I work on in my free time.
 
 | Game | Description | Status |
 |---|---|---|
-| [Game](Game) | Ludo-style board game for two players sharing one remote | In development |
+| [Ludo](Ludo) | Ludo-style board game for two players sharing one remote | In development |
 
 ## Tech
 
@@ -17,6 +17,6 @@ with just the TV remote. A hobby project I work on in my free time.
 
 ## Running a game
 
-1. Open the game's folder, such as `Game`, in Android Studio.
+1. Open the game's folder, such as `Ludo`, in Android Studio.
 2. Start an Android TV emulator or connect a TV device over `adb`.
 3. Press **Run**, or use `./gradlew installDebug` in that folder.

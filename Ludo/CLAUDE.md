@@ -1,4 +1,4 @@
-# Game
+# Ludo
 
 Ludo-style board game ("Člověče, nezlob se") for 2 players sharing one TV
 remote. Shared TV and environment rules are in `../CLAUDE.md`.
@@ -7,14 +7,14 @@ Rules of the game and phases are in `GAME_PLAN.md`.
 ## Tech
 - Kotlin only. Drawing with a custom `View` + `Canvas`, no Compose, no game engine.
 - In-game text in English, kept in `res/values/strings.xml`.
-- Package `en.game`, min SDK 26, one module: `app`.
+- Package `en.ludo`, min SDK 26, one module: `app`.
 - AGP 9 has built-in Kotlin support. Don't add the
   `org.jetbrains.kotlin.android` plugin.
 - Library versions live in `gradle/libs.versions.toml`.
 - Ask before adding any runtime library.
 
 ## Architecture
-Sources in `app/src/main/java/en/game/`:
+Sources in `app/src/main/java/en/ludo/`:
 - `rules/`: game state, legal moves, applying moves. Pure Kotlin, no
   `android.*` imports. State is immutable, dice are injected.
 - `ui/`: `GameView` (drawing, key input), board geometry.

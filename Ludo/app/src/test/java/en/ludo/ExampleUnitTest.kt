@@ -1,4 +1,4 @@
-package en.game
+package en.ludo
 
 import org.junit.Test
 

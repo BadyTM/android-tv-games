@@ -40,7 +40,9 @@ Defaults to start with. Change them here first, then in code and tests.
 - OK, Left or Right during an animation only skips it.
 - Up / Down: move in a menu. Left / Right: change the selected setting.
 - The app always opens in the main menu: continue (only with an unfinished
-  game), new game, number of players, sound, quit.
+  game), new game, sound, quit.
+- New game first opens a setup screen: number of players, then play. An
+  unfinished game is kept until play is pressed.
 - Back: pause menu (continue, new game, sound, main menu). On the win screen it
   opens the main menu, in the main menu it quits.
 
@@ -73,6 +75,7 @@ Defaults to start with. Change them here first, then in code and tests.
 - Two dice and a choice of which piece uses which
 - Special fields: shield, swap places, extra roll
 - Short mode with fewer pieces
+- Choosing player colors on the setup screen
 
 ## Not doing
 Online play, accounts, AI opponents, phone controllers, store release.

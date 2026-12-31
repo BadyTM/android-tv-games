@@ -20,7 +20,12 @@ class GameSessionTest {
     /** A session with a new game already started from the main menu. */
     private fun session(vararg rolls: Int): GameSession {
         val queue = rolls.iterator()
-        return GameSession(GameRules { queue.next() }, onQuit = { quits++ }).apply { ok() }
+        return GameSession(GameRules { queue.next() }, onQuit = { quits++ }).apply { startNewGame() }
+    }
+
+    private fun GameSession.startNewGame() {
+        choose(MenuItem.NEW_GAME)
+        choose(MenuItem.PLAY)
     }
 
     private fun GameSession.choose(item: MenuItem) {
@@ -104,8 +109,7 @@ class GameSessionTest {
         val session = session(6, 1)
         session.pressOk(2)
         session.back()
-        session.menuDown()
-        session.ok()
+        session.startNewGame()
         assertFalse(session.isMenuOpen)
         assertEquals(GameState(), session.state)
         assertEquals(Prompt.ROLL, session.prompt)
@@ -116,8 +120,8 @@ class GameSessionTest {
         val session = session(1, 1, 1, 6)
         session.pressOk(3)
         session.back()
-        session.menuDown()
-        session.pressOk(2)
+        session.startNewGame()
+        session.ok()
         assertEquals(RED, session.state.current)
         assertEquals(6, session.shownRoll)
     }
@@ -126,7 +130,7 @@ class GameSessionTest {
     fun `app opens in the main menu without a game to continue`() {
         val session = GameSession(GameRules { 1 }, onQuit = { quits++ })
         assertEquals(Menu.MAIN, session.menu)
-        assertEquals(listOf(MenuItem.NEW_GAME, MenuItem.PLAYERS, MenuItem.SOUND, MenuItem.QUIT), session.menuItems)
+        assertEquals(listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT), session.menuItems)
         assertNull(session.gameToSave)
         session.choose(MenuItem.QUIT)
         assertEquals(1, quits)
@@ -137,20 +141,39 @@ class GameSessionTest {
     @Test
     fun `number of players is used for the next new game`() {
         val session = GameSession(GameRules { 1 }, onQuit = {})
-        session.menuDown()
+        session.choose(MenuItem.NEW_GAME)
+        assertEquals(Menu.SETUP, session.menu)
         val counts = List(4) { session.playerCount.also { session.right() } }
         assertEquals(listOf(2, 3, 4, 2), counts)
         session.left()
         session.left()
         assertEquals(4, session.playerCount)
-        session.choose(MenuItem.NEW_GAME)
+        session.ok() // Confirms the number and moves to Play.
+        assertEquals(MenuItem.PLAY, session.menuItems[session.selectedMenuIndex])
+        session.ok()
+        assertNull(session.menu)
         assertEquals(4, session.state.playerCount)
+    }
 
+    @Test
+    fun `leaving the setup keeps the unfinished game`() {
+        val session = session(6)
+        session.ok()
+        val state = session.state
         session.showMainMenu()
-        session.choose(MenuItem.PLAYERS)
-        assertEquals(2, session.playerCount)
+        session.choose(MenuItem.NEW_GAME)
+        session.right()
+        session.back()
+        assertEquals(Menu.MAIN, session.menu)
+        assertEquals(MenuItem.NEW_GAME, session.menuItems[session.selectedMenuIndex])
+        assertEquals(state, session.gameToSave)
         session.choose(MenuItem.CONTINUE)
-        assertEquals(4, session.state.playerCount)
+        assertEquals(state, session.state)
+
+        session.back()
+        session.choose(MenuItem.NEW_GAME)
+        session.back()
+        assertEquals(Menu.PAUSE, session.menu)
     }
 
     @Test
@@ -233,10 +256,9 @@ class GameSessionTest {
         repeat(20) { seed ->
             val random = Random(seed)
             val session = GameSession(GameRules(RandomDice(random)), onQuit = { quits++ })
-            session.menuDown()
+            session.choose(MenuItem.NEW_GAME)
             repeat(seed % 3) { session.right() }
-            session.menuUp()
-            session.ok()
+            session.choose(MenuItem.PLAY)
             var presses = 0
             while (session.winner == null && presses++ < 50_000) {
                 repeat(random.nextInt(4)) { session.right() }
@@ -252,7 +274,7 @@ class GameSessionTest {
             assertEquals(Menu.MAIN, session.menu)
             assertFalse(MenuItem.CONTINUE in session.menuItems)
 
-            session.ok()
+            session.startNewGame()
             assertNull(session.winner)
             assertEquals(GameState(playerCount = 2 + seed % 3), session.state)
         }

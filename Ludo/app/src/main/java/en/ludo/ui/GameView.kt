@@ -63,6 +63,7 @@ class GameView(
     private val promptTexts = Prompt.entries.map { context.getString(it.textRes) }
     private val hintTexts = Prompt.entries.map { context.getString(it.hintRes) }
     private val newGameText = context.getString(R.string.menu_new_game)
+    private val playText = context.getString(R.string.menu_play)
     private val continueText = context.getString(R.string.menu_continue)
     private val mainMenuText = context.getString(R.string.menu_main)
     private val quitText = context.getString(R.string.menu_quit)
@@ -207,7 +208,7 @@ class GameView(
         val state = moved?.before ?: session.state
 
         boardBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
-        if (session.menu == Menu.MAIN) {
+        if (session.menu == Menu.MAIN || session.menu == Menu.SETUP) {
             drawMenu(canvas)
             return
         }
@@ -480,6 +481,7 @@ class GameView(
         val winner = session.winner
         val title = when {
             session.menu == Menu.MAIN -> appName
+            session.menu == Menu.SETUP -> newGameText
             winner != null -> winTexts[winner.ordinal]
             else -> pausedText
         }
@@ -507,6 +509,7 @@ class GameView(
         MenuItem.CONTINUE -> continueText
         MenuItem.NEW_GAME -> newGameText
         MenuItem.PLAYERS -> playersTexts[session.playerCount - PLAYER_COUNTS.first]
+        MenuItem.PLAY -> playText
         MenuItem.SOUND -> if (session.isSoundOn) soundOnText else soundOffText
         MenuItem.MAIN_MENU -> mainMenuText
         MenuItem.QUIT -> quitText

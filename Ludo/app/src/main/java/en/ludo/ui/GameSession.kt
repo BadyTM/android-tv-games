@@ -11,9 +11,9 @@ import en.ludo.rules.YARD
 /** What the current player is asked to do. */
 enum class Prompt { ROLL, ROLL_AGAIN, TRY_AGAIN, CHOOSE_PIECE, NO_MOVE }
 
-enum class Menu { MAIN, PAUSE, END }
+enum class Menu { MAIN, SETUP, PAUSE, END }
 
-enum class MenuItem { CONTINUE, NEW_GAME, PLAYERS, SOUND, MAIN_MENU, QUIT }
+enum class MenuItem { CONTINUE, NEW_GAME, PLAYERS, PLAY, SOUND, MAIN_MENU, QUIT }
 
 /**
  * One sitting at the TV: turns remote control buttons into game actions and holds what
@@ -67,6 +67,9 @@ class GameSession(
     /** State after a turn that passed without a move. Waits until the players have seen the roll. */
     private var passedState: GameState? = null
 
+    /** The menu from which the setup of a new game was opened. */
+    private var menuBeforeSetup = Menu.MAIN
+
     private var isGameStarted = savedGame != null
 
     /** The game to continue later, or null when there is none or it is over. */
@@ -110,6 +113,7 @@ class GameSession(
         when (menu) {
             null -> openMenu(Menu.PAUSE)
             Menu.PAUSE -> closeMenu()
+            Menu.SETUP -> openMenu(menuBeforeSetup, MenuItem.NEW_GAME)
             Menu.END -> openMenu(Menu.MAIN)
             Menu.MAIN -> onQuit()
         }
@@ -187,25 +191,31 @@ class GameSession(
         when (item) {
             MenuItem.CONTINUE -> closeMenu()
             MenuItem.NEW_GAME -> {
+                menuBeforeSetup = menu ?: Menu.MAIN
+                openMenu(Menu.SETUP)
+            }
+            MenuItem.PLAYERS -> selectMenuItem(1) // Confirms the number and goes on.
+            MenuItem.PLAY -> {
                 closeMenu()
                 winner = null
                 isGameStarted = true
                 show(GameState(playerCount = playerCount), Prompt.ROLL)
             }
-            MenuItem.PLAYERS, MenuItem.SOUND -> changeSetting(1)
+            MenuItem.SOUND -> changeSetting(1)
             MenuItem.MAIN_MENU -> openMenu(Menu.MAIN)
             MenuItem.QUIT -> onQuit()
         }
     }
 
-    private fun openMenu(newMenu: Menu) {
+    private fun openMenu(newMenu: Menu, selected: MenuItem? = null) {
         menu = newMenu
         menuItems = when (newMenu) {
             Menu.MAIN -> if (gameToSave != null) listOf(MenuItem.CONTINUE) + MAIN_MENU else MAIN_MENU
+            Menu.SETUP -> SETUP_MENU
             Menu.PAUSE -> PAUSE_MENU
             Menu.END -> END_MENU
         }
-        selectedMenuIndex = 0
+        selectedMenuIndex = menuItems.indexOf(selected).coerceAtLeast(0)
     }
 
     private fun closeMenu() {
@@ -214,7 +224,8 @@ class GameSession(
     }
 
     private companion object {
-        val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.PLAYERS, MenuItem.SOUND, MenuItem.QUIT)
+        val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
+        val SETUP_MENU = listOf(MenuItem.PLAYERS, MenuItem.PLAY)
         val PAUSE_MENU = listOf(MenuItem.CONTINUE, MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.MAIN_MENU)
         val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.MAIN_MENU)
     }

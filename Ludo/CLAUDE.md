@@ -24,6 +24,8 @@ Sources in `app/src/main/java/en/ludo/`:
 - `res/raw/`: original sounds synthesized for this game, no third-party audio.
 - `MainActivity`: only hosts the view and handles the lifecycle.
 
+`rules/` knows only seats A to D. Their colors (`PieceColor`) belong to `ui/`.
+
 The UI never decides rules. It asks `rules/` for legal moves and draws the
 resulting state.
 

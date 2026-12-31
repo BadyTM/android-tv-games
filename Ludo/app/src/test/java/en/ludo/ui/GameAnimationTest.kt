@@ -2,7 +2,7 @@ package en.ludo.ui
 
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
-import en.ludo.rules.PlayerColor
+import en.ludo.rules.Seat
 import en.ludo.rules.YARD
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +16,7 @@ class GameAnimationTest {
     private fun moved(from: Int, to: Int, captures: Boolean = false, isWin: Boolean = false) = GameEvent.Moved(
         before = GameState(),
         move = Move(0, from, to),
-        captured = if (captures) CapturedPiece(PlayerColor.BLUE, 0, 3) else null,
+        captured = if (captures) CapturedPiece(Seat.B, 0, 3) else null,
         isWin = isWin,
     )
 

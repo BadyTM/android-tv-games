@@ -7,9 +7,14 @@
     <string name="player_3">Player 3</string>
     <string name="player_4">Player 4</string>
     <string name="red">Red</string>
-    <string name="blue">Blue</string>
+    <string name="orange">Orange</string>
     <string name="yellow">Yellow</string>
     <string name="green">Green</string>
+    <string name="teal">Teal</string>
+    <string name="blue">Blue</string>
+    <string name="purple">Purple</string>
+    <string name="pink">Pink</string>
+    <string name="black">Black</string>
 
     <string name="prompt_roll">Your turn</string>
     <string name="prompt_roll_again">Roll again</string>

@@ -2,14 +2,9 @@ package en.ludo.ui
 
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
-import en.ludo.rules.Player
-import en.ludo.rules.PlayerColor
-import en.ludo.rules.PlayerColor.BLUE
-import en.ludo.rules.PlayerColor.GREEN
-import en.ludo.rules.PlayerColor.RED
-import en.ludo.rules.PlayerColor.YELLOW
+import en.ludo.rules.Seat.B
+import en.ludo.rules.Seat.A
 import en.ludo.rules.RandomDice
-import en.ludo.rules.newGame
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +28,10 @@ class GameSessionTest {
         choose(MenuItem.PLAY)
     }
 
+    private fun GameSession.select(item: MenuItem) {
+        while (selectedMenuItem != item) menuDown()
+    }
+
     private fun GameSession.choose(item: MenuItem) {
         while (menuItems[selectedMenuIndex] != item) menuDown()
         ok()
@@ -51,12 +50,12 @@ class GameSessionTest {
         session.pressOk(2)
         assertEquals(Prompt.NO_MOVE, session.prompt)
         assertEquals(3, session.shownRoll)
-        assertEquals(RED, session.state.current)
+        assertEquals(A, session.state.current)
 
         session.ok()
         assertEquals(Prompt.ROLL, session.prompt)
         assertNull(session.shownRoll)
-        assertEquals(BLUE, session.state.current)
+        assertEquals(B, session.state.current)
     }
 
     @Test
@@ -67,7 +66,7 @@ class GameSessionTest {
         assertEquals(1, session.moves.size)
         session.ok()
         assertEquals(Prompt.ROLL_AGAIN, session.prompt)
-        assertEquals(0, session.state.piecesOf(RED)[0])
+        assertEquals(0, session.state.piecesOf(A)[0])
         assertNull(session.selectedMove)
     }
 
@@ -86,7 +85,7 @@ class GameSessionTest {
         assertEquals(second, session.selectedMove)
 
         session.ok()
-        assertEquals(second!!.to, session.state.piecesOf(RED)[second.piece])
+        assertEquals(second!!.to, session.state.piecesOf(A)[second.piece])
     }
 
     @Test
@@ -126,7 +125,7 @@ class GameSessionTest {
         session.back()
         session.startNewGame()
         session.ok()
-        assertEquals(RED, session.state.current)
+        assertEquals(A, session.state.current)
         assertEquals(6, session.shownRoll)
     }
 
@@ -152,63 +151,66 @@ class GameSessionTest {
         session.left()
         session.left()
         assertEquals(4, session.playerCount)
-        session.pressOk(5) // Confirms the number and four colors.
+        session.pressOk(5) // Confirms the number and four seats.
         assertEquals(MenuItem.PLAY, session.menuItems[session.selectedMenuIndex])
         session.ok()
         assertNull(session.menu)
         assertEquals(4, session.state.playerCount)
     }
 
-    private fun GameSession.select(item: MenuItem) {
-        while (menuItems[selectedMenuIndex] != item) menuDown()
+    @Test
+    fun `changing a color skips those of other players`() {
+        val session = GameSession(GameRules { 1 }, playerCount = 4, onQuit = {})
+        session.choose(MenuItem.NEW_GAME)
+        session.select(MenuItem.COLOR_A)
+        val seen = List(6) { session.chosenColors[0].also { session.right() } }
+        assertEquals(
+            listOf(PieceColor.RED, PieceColor.ORANGE, PieceColor.TEAL, PieceColor.PURPLE, PieceColor.PINK, PieceColor.BLACK),
+            seen,
+        )
+        assertEquals(PieceColor.DEFAULTS, session.chosenColors)
+        session.left()
+        assertEquals(PieceColor.BLACK, session.chosenColors[0])
     }
 
     @Test
-    fun `taking a color swaps it with its owner`() {
+    fun `color of an empty seat can be taken and stays unique`() {
         val session = GameSession(GameRules { 1 }, playerCount = 3, onQuit = {})
         session.choose(MenuItem.NEW_GAME)
-        assertEquals(listOf(listOf(RED), listOf(BLUE), listOf(YELLOW)), session.chosenColors)
-
-        session.select(MenuItem.COLOR_1)
+        session.select(MenuItem.COLOR_C)
         session.right()
-        assertEquals(listOf(listOf(BLUE), listOf(RED), listOf(YELLOW)), session.chosenColors)
-
-        session.select(MenuItem.COLOR_3)
-        session.right() // Green is free, so nobody else changes.
-        assertEquals(listOf(listOf(BLUE), listOf(RED), listOf(GREEN)), session.chosenColors)
-
-        session.choose(MenuItem.PLAY)
-        assertEquals(BLUE, session.state.current)
-        assertEquals(listOf(Player.TWO, Player.ONE, null, Player.THREE), session.state.owners)
-        assertEquals(listOf(BLUE, RED, GREEN, YELLOW), session.colorOrder)
+        assertEquals(
+            listOf(PieceColor.RED, PieceColor.BLUE, PieceColor.GREEN, PieceColor.YELLOW),
+            session.chosenColors,
+        )
     }
 
     @Test
-    fun `two players swap their pairs of colors`() {
+    fun `setup offers a color for every seat, grouped by player`() {
         val session = GameSession(GameRules { 1 }, onQuit = {})
         session.choose(MenuItem.NEW_GAME)
-        assertEquals(listOf(listOf(RED, YELLOW), listOf(BLUE, GREEN)), session.chosenColors)
-        for (item in listOf(MenuItem.COLOR_1, MenuItem.COLOR_2)) {
-            session.select(item)
-            session.left()
-            assertEquals(listOf(listOf(BLUE, GREEN), listOf(RED, YELLOW)), session.chosenColors)
-            session.left()
-            assertEquals(listOf(listOf(RED, YELLOW), listOf(BLUE, GREEN)), session.chosenColors)
-        }
+        fun seats() = session.menuItems.mapNotNull { it.seat?.name }.joinToString("")
+        assertEquals("ACBD", seats())
         session.right()
-        session.choose(MenuItem.PLAY)
-        assertEquals(BLUE, session.state.current)
+        assertEquals("ABC", seats())
+        session.right()
+        assertEquals("ABCD", seats())
+        assertEquals(MenuItem.PLAYERS, session.selectedMenuItem)
+        assertEquals(MenuItem.PLAY, session.menuItems.last())
     }
 
     @Test
-    fun `setup offers a color for every player`() {
-        val session = GameSession(GameRules { 1 }, onQuit = {})
+    fun `running game keeps its colors until play`() {
+        val saved = listOf(PieceColor.PINK, PieceColor.BLACK, PieceColor.TEAL, PieceColor.RED)
+        val session = GameSession(GameRules { 1 }, savedGame = GameState(), savedColors = saved, onQuit = {})
+        assertEquals(saved, session.gameColors)
         session.choose(MenuItem.NEW_GAME)
-        assertEquals(listOf(MenuItem.PLAYERS, MenuItem.COLOR_1, MenuItem.COLOR_2, MenuItem.PLAY), session.menuItems)
-        session.left()
-        assertEquals(6, session.menuItems.size)
-        assertEquals(MenuItem.PLAYERS, session.menuItems[session.selectedMenuIndex])
-        assertEquals(PlayerColor.entries.map { listOf(it) }, session.chosenColors)
+        session.select(MenuItem.COLOR_A)
+        session.right()
+        assertEquals(saved, session.gameColors)
+        session.choose(MenuItem.PLAY)
+        assertEquals(session.chosenColors, session.gameColors)
+        assertEquals(PieceColor.ORANGE, session.gameColors[0])
     }
 
     @Test
@@ -242,25 +244,25 @@ class GameSessionTest {
 
     @Test
     fun `OK reports rolls, moves and captures`() {
-        // Red walks to field 11, where blue stands after leaving the yard and one step.
+        // A walks to field 11, where b stands after leaving the yard and one step.
         val session = session(6, 5, 6, 1, 1, 1, 1, 1, 1, 1, 6)
         assertEquals(GameEvent.Rolled(6, isUsable = true), session.ok())
         val left = session.ok() as GameEvent.Moved
         assertEquals(1, left.stepCount)
         assertNull(left.captured)
 
-        session.pressOk(2) // Red moves to 5.
-        session.pressOk(4) // Blue leaves the yard and moves to field 11.
-        repeat(2) { // Yellow and green fail three times.
+        session.pressOk(2) // A moves to 5.
+        session.pressOk(4) // B leaves the yard and moves to field 11.
+        repeat(2) { // C and d fail three times.
             repeat(2) { session.ok() }
             assertEquals(GameEvent.Rolled(1, isUsable = false), session.ok())
             assertNull(session.ok())
         }
-        assertEquals(RED, session.state.current)
+        assertEquals(A, session.state.current)
         session.ok()
         while (session.selectedMove?.from != 5) session.right()
         val capture = session.ok() as GameEvent.Moved
-        assertEquals(CapturedPiece(BLUE, 0, 1), capture.captured)
+        assertEquals(CapturedPiece(B, 0, 1), capture.captured)
         assertFalse(capture.isWin)
     }
 
@@ -282,8 +284,8 @@ class GameSessionTest {
     fun `saving after an unusable roll does not give it back`() {
         val session = session(1, 2, 3)
         session.pressOk(3)
-        assertEquals(RED, session.state.current)
-        assertEquals(BLUE, session.gameToSave?.current)
+        assertEquals(A, session.state.current)
+        assertEquals(B, session.gameToSave?.current)
     }
 
     @Test
@@ -311,7 +313,7 @@ class GameSessionTest {
 
             session.startNewGame()
             assertNull(session.winner)
-            assertEquals(newGame(PlayerColor.entries.take(2 + seed % 3)), session.state)
+            assertEquals(GameState(playerCount = 2 + seed % 3), session.state)
         }
         assertEquals(0, quits)
     }

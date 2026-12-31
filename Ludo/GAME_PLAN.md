@@ -8,14 +8,13 @@ Personal use only.
 Defaults to start with. Change them here first, then in code and tests.
 
 **Setup**
-- Track of 40 fields, 4 colors, 4 pieces per color, 4 home fields per color.
-- 2 players: two opposite colors each, by default player 1 has red and yellow,
-  player 2 has blue and green.
-- 3 players: one color each, by default red, blue and yellow. The last color does
-  not play.
-- 4 players: one color each.
-- Players choose their colors before the game. Taking someone's color swaps them.
-- Player 1 starts, then clockwise around the board: red, blue, yellow, green.
+- Track of 40 fields and four seats around it. Every seat has a color, 4 pieces
+  and 4 home fields.
+- 2 players: two opposite seats each. 3 or 4 players: one seat each. With 3
+  players the last seat is empty and its fields are grey.
+- Players choose their colors before the game: red, orange, yellow, green, teal,
+  blue, purple, pink, black. A color can be used only once.
+- Player 1 starts, then clockwise around the board, so players always alternate.
 
 **Turn**
 - One six-sided die. A 6 gives another roll after the move.

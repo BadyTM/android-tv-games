@@ -1,12 +1,12 @@
 package en.ludo.rules
 
-/** Moving piece number [piece] of the current color between two positions. */
+/** Moving piece number [piece] of the current seat between two positions. */
 data class Move(val piece: Int, val from: Int, val to: Int)
 
 /** The rules from GAME_PLAN.md. Holds no game state, every call returns a new one. */
 class GameRules(private val dice: Dice) {
 
-    /** Rolls the die. If the roll cannot be used, the turn passes or the color tries again. */
+    /** Rolls the die. If the roll cannot be used, the turn passes or the seat tries again. */
     fun roll(state: GameState): GameState {
         check(state.winner == null) { "The game is over" }
         check(!state.awaitingMove) { "A move must be made before the next roll" }
@@ -28,7 +28,7 @@ class GameRules(private val dice: Dice) {
         }
     }
 
-    /** Moves the current color can make with the last roll. Empty when it is time to roll. */
+    /** Moves the current seat can make with the last roll. Empty when it is time to roll. */
     fun legalMoves(state: GameState): List<Move> {
         val roll = state.lastRoll
         if (!state.awaitingMove || roll == null || state.winner != null) return emptyList()
@@ -43,12 +43,12 @@ class GameRules(private val dice: Dice) {
     fun move(state: GameState, move: Move): GameState {
         require(move in legalMoves(state)) { "Illegal move $move" }
 
-        val color = state.current
-        val field = if (isOnTrack(move.to)) trackField(color, move.to) else null
-        val pieces = PlayerColor.entries.map { other ->
+        val seat = state.current
+        val field = if (isOnTrack(move.to)) trackField(seat, move.to) else null
+        val pieces = Seat.entries.map { other ->
             state.piecesOf(other).mapIndexed { piece, position ->
                 when {
-                    other == color && piece == move.piece -> move.to
+                    other == seat && piece == move.piece -> move.to
                     // Own pieces block the field, so whoever stands there is an opponent.
                     field != null && isOnTrack(position) && trackField(other, position) == field -> YARD
                     else -> position
@@ -59,7 +59,7 @@ class GameRules(private val dice: Dice) {
         val moved = state.copy(pieces = pieces, awaitingMove = false, failedRolls = 0)
         return when {
             moved.winner != null -> moved
-            state.lastRoll == DIE_MAX && !moved.isFinished(color) -> moved
+            state.lastRoll == DIE_MAX && !moved.isFinished(seat) -> moved
             else -> passTurn(moved)
         }
     }
@@ -70,14 +70,14 @@ class GameRules(private val dice: Dice) {
         else -> null
     }
 
-    /** True when a piece of the current player, in any of their colors, stands on the target. */
+    /** True when a piece of the current player, in any of their seats, stands on the target. */
     private fun isBlocked(state: GameState, target: Int): Boolean {
-        val color = state.current
-        if (!isOnTrack(target)) return target in state.piecesOf(color)
+        val seat = state.current
+        if (!isOnTrack(target)) return target in state.piecesOf(seat)
 
-        val field = trackField(color, target)
-        return PlayerColor.entries.any { other ->
-            state.playerOf(other) == state.playerOf(color) &&
+        val field = trackField(seat, target)
+        return Seat.entries.any { other ->
+            state.playerOf(other) == state.playerOf(seat) &&
                 state.piecesOf(other).any { isOnTrack(it) && trackField(other, it) == field }
         }
     }

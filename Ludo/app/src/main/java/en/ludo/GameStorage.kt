@@ -3,8 +3,10 @@ package en.ludo
 import android.content.Context
 import en.ludo.rules.GameState
 import en.ludo.rules.PLAYER_COUNTS
-import en.ludo.rules.PlayerColor
+import en.ludo.rules.SEAT_COUNT
 import en.ludo.rules.SavedGame
+import en.ludo.ui.GameSession
+import en.ludo.ui.PieceColor
 
 /** Keeps the unfinished game and the settings on the device. */
 class GameStorage(context: Context) {
@@ -17,27 +19,36 @@ class GameStorage(context: Context) {
     fun loadPlayerCount(): Int =
         preferences.getInt(KEY_PLAYERS, PLAYER_COUNTS.first).coerceIn(PLAYER_COUNTS)
 
-    /** Colors in player order. Anything unexpected falls back to the default. */
-    fun loadColors(): List<PlayerColor> {
-        val names = preferences.getString(KEY_COLORS, null)?.split(",").orEmpty()
-        val colors = names.mapNotNull { name -> PlayerColor.entries.find { it.name == name } }.distinct()
-        return colors.takeIf { it.size == PlayerColor.entries.size } ?: PlayerColor.entries
+    /** Colors chosen for the next new game, by seat. */
+    fun loadChosenColors(): List<PieceColor> = loadColors(KEY_CHOSEN_COLORS)
+
+    /** Colors of the unfinished game, by seat. */
+    fun loadGameColors(): List<PieceColor> = loadColors(KEY_GAME_COLORS)
+
+    /** Anything unexpected falls back to the default. */
+    private fun loadColors(key: String): List<PieceColor> {
+        val names = preferences.getString(key, null)?.split(",").orEmpty()
+        val colors = names.mapNotNull { name -> PieceColor.entries.find { it.name == name } }.distinct()
+        return colors.takeIf { it.size == SEAT_COUNT } ?: PieceColor.DEFAULTS
     }
 
-    /** A null [game] means there is nothing to continue. */
-    fun save(game: GameState?, isSoundOn: Boolean, playerCount: Int, colors: List<PlayerColor>) {
+    fun save(session: GameSession) {
         preferences.edit()
-            .putString(KEY_GAME, game?.let(SavedGame::encode))
-            .putBoolean(KEY_SOUND, isSoundOn)
-            .putInt(KEY_PLAYERS, playerCount)
-            .putString(KEY_COLORS, colors.joinToString(",") { it.name })
+            .putString(KEY_GAME, session.gameToSave?.let(SavedGame::encode))
+            .putString(KEY_GAME_COLORS, encode(session.gameColors))
+            .putString(KEY_CHOSEN_COLORS, encode(session.chosenColors))
+            .putBoolean(KEY_SOUND, session.isSoundOn)
+            .putInt(KEY_PLAYERS, session.playerCount)
             .apply()
     }
+
+    private fun encode(colors: List<PieceColor>): String = colors.joinToString(",") { it.name }
 
     private companion object {
         const val KEY_GAME = "game"
         const val KEY_SOUND = "sound"
         const val KEY_PLAYERS = "players"
-        const val KEY_COLORS = "colors"
+        const val KEY_GAME_COLORS = "game_colors"
+        const val KEY_CHOSEN_COLORS = "chosen_colors"
     }
 }

@@ -17,15 +17,15 @@
         android:strokeLineJoin="round" />
     <!-- One field per color -->
     <path
-        android:fillColor="@color/player_red"
+        android:fillColor="@color/piece_red"
         android:pathData="M85,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
     <path
-        android:fillColor="@color/player_blue"
+        android:fillColor="@color/piece_blue"
         android:pathData="M126,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
     <path
-        android:fillColor="@color/player_yellow"
+        android:fillColor="@color/piece_yellow"
         android:pathData="M167,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
     <path
-        android:fillColor="@color/player_green"
+        android:fillColor="@color/piece_green"
         android:pathData="M208,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
 </vector>

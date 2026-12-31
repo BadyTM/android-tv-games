@@ -5,24 +5,24 @@ import en.ludo.rules.GameState
 import en.ludo.rules.Move
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Player
-import en.ludo.rules.PlayerColor
+import en.ludo.rules.Seat
 import en.ludo.rules.YARD
-import en.ludo.rules.newGame
+import en.ludo.rules.playerOf
 
 /** What the current player is asked to do. */
 enum class Prompt { ROLL, ROLL_AGAIN, TRY_AGAIN, CHOOSE_PIECE, NO_MOVE }
 
 enum class Menu { MAIN, SETUP, END }
 
-/** @property player whose color the item sets */
-enum class MenuItem(val player: Player? = null) {
+/** @property seat whose color the item sets */
+enum class MenuItem(val seat: Seat? = null) {
     CONTINUE,
     NEW_GAME,
     PLAYERS,
-    COLOR_1(Player.ONE),
-    COLOR_2(Player.TWO),
-    COLOR_3(Player.THREE),
-    COLOR_4(Player.FOUR),
+    COLOR_A(Seat.A),
+    COLOR_B(Seat.B),
+    COLOR_C(Seat.C),
+    COLOR_D(Seat.D),
     PLAY,
     SOUND,
     MAIN_MENU,
@@ -36,9 +36,10 @@ enum class MenuItem(val player: Player? = null) {
 class GameSession(
     private val rules: GameRules,
     savedGame: GameState? = null,
+    savedColors: List<PieceColor> = PieceColor.DEFAULTS,
     isSoundOn: Boolean = true,
     playerCount: Int = PLAYER_COUNTS.first,
-    colorOrder: List<PlayerColor> = PlayerColor.entries,
+    chosenColors: List<PieceColor> = PieceColor.DEFAULTS,
     private val onQuit: () -> Unit,
 ) {
     var isSoundOn = isSoundOn
@@ -48,12 +49,12 @@ class GameSession(
     var playerCount = playerCount
         private set
 
-    /** All four colors, those of the players first. Used for the next new game. */
-    var colorOrder = colorOrder
+    /** Colors for the next new game, by seat. Always four different ones, even with fewer players. */
+    var chosenColors = chosenColors
         private set
 
-    /** What the setup screen shows: colors of every player in the next new game. */
-    var chosenColors: List<List<PlayerColor>> = emptyList()
+    /** Colors of the running game, by seat. */
+    var gameColors = if (savedGame != null) savedColors else chosenColors
         private set
 
     var state = GameState()
@@ -78,6 +79,7 @@ class GameSession(
         private set
     var selectedMenuIndex = 0
         private set
+    val selectedMenuItem: MenuItem? get() = menuItems.getOrNull(selectedMenuIndex)
     val isMenuOpen: Boolean get() = menu != null
 
     /** The value on the die, or null before the first roll of a turn. */
@@ -160,19 +162,19 @@ class GameSession(
     private fun movePiece(): GameEvent {
         val before = state
         val move = moves[selectedIndex]
-        val color = before.current
+        val seat = before.current
         val moved = rules.move(before, move)
-        show(moved, if (moved.current == color) Prompt.ROLL_AGAIN else Prompt.ROLL)
+        show(moved, if (moved.current == seat) Prompt.ROLL_AGAIN else Prompt.ROLL)
         winner = moved.winner
         if (winner != null) openMenu(Menu.END)
         return GameEvent.Moved(before, move, capturedPiece(before, moved), isWin = winner != null)
     }
 
     private fun capturedPiece(before: GameState, after: GameState): CapturedPiece? {
-        for (color in PlayerColor.entries) {
-            before.piecesOf(color).forEachIndexed { piece, position ->
-                if (position != YARD && after.piecesOf(color)[piece] == YARD) {
-                    return CapturedPiece(color, piece, position)
+        for (seat in Seat.entries) {
+            before.piecesOf(seat).forEachIndexed { piece, position ->
+                if (position != YARD && after.piecesOf(seat)[piece] == YARD) {
+                    return CapturedPiece(seat, piece, position)
                 }
             }
         }
@@ -205,33 +207,26 @@ class GameSession(
                 openMenu(Menu.SETUP)
             }
             MenuItem.SOUND -> isSoundOn = !isSoundOn
-            else -> menuItems[selectedMenuIndex].player?.let { changeColor(it, step) }
+            else -> menuItems[selectedMenuIndex].seat?.let { changeColor(it, step) }
         }
     }
 
-    /** Takes the next color. Whoever had it gets the old one, so colors never repeat. */
-    private fun changeColor(player: Player, step: Int) {
-        // Two players have opposite pairs, so there are only two ways to split them.
-        val index = if (playerCount == 2) 0 else player.ordinal
-        val old = colorOrder[index]
-        val new = PlayerColor.entries[(old.ordinal + step).mod(PlayerColor.entries.size)]
-        colorOrder = colorOrder.map {
-            when (it) {
-                old -> new
-                new -> old
-                else -> it
-            }
-        }
-        updateChosenColors()
-    }
+    /** One item for every playing seat, grouped by player. */
+    private fun colorItems(): List<MenuItem> = MenuItem.entries
+        .filter { it.seat != null && playerOf(it.seat, playerCount) != null }
+        .sortedBy { playerOf(it.seat!!, playerCount) }
 
-    private fun startingColors(): List<PlayerColor> =
-        if (playerCount == 2) listOf(colorOrder[0], colorOrder[0].next) else colorOrder.take(playerCount)
-
-    private fun updateChosenColors() {
-        val owners = newGame(startingColors()).owners
-        chosenColors = Player.entries.take(playerCount).map { player ->
-            PlayerColor.entries.filter { owners[it.ordinal] == player }
+    /** Goes to the next color that no playing seat has. */
+    private fun changeColor(seat: Seat, step: Int) {
+        val taken = Seat.entries.filter { it != seat && playerOf(it, playerCount) != null }.map { chosenColors[it.ordinal] }
+        val old = chosenColors[seat.ordinal]
+        var new = old
+        do {
+            new = PieceColor.entries[(new.ordinal + step).mod(PieceColor.entries.size)]
+        } while (new in taken)
+        // A seat that does not play now may have had the new color, so it gets the old one.
+        chosenColors = chosenColors.mapIndexed { index, color ->
+            if (index == seat.ordinal) new else if (color == new) old else color
         }
     }
 
@@ -242,13 +237,14 @@ class GameSession(
                 menuBeforeSetup = menu ?: Menu.MAIN
                 openMenu(Menu.SETUP)
             }
-            MenuItem.PLAYERS, MenuItem.COLOR_1, MenuItem.COLOR_2, MenuItem.COLOR_3, MenuItem.COLOR_4 ->
+            MenuItem.PLAYERS, MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D ->
                 selectMenuItem(1) // Confirms the setting and goes on.
             MenuItem.PLAY -> {
                 closeMenu()
                 winner = null
                 isGameStarted = true
-                show(newGame(startingColors()), Prompt.ROLL)
+                gameColors = chosenColors
+                show(GameState(playerCount = playerCount), Prompt.ROLL)
             }
             MenuItem.SOUND -> changeSetting(1)
             MenuItem.MAIN_MENU -> openMenu(Menu.MAIN)
@@ -260,10 +256,9 @@ class GameSession(
         menu = newMenu
         menuItems = when (newMenu) {
             Menu.MAIN -> if (gameToSave != null) listOf(MenuItem.CONTINUE) + MAIN_MENU else MAIN_MENU
-            Menu.SETUP -> listOf(MenuItem.PLAYERS) + COLOR_ITEMS.take(playerCount) + MenuItem.PLAY
+            Menu.SETUP -> listOf(MenuItem.PLAYERS) + colorItems() + MenuItem.PLAY
             Menu.END -> END_MENU
         }
-        if (newMenu == Menu.SETUP) updateChosenColors()
         selectedMenuIndex = menuItems.indexOf(selected).coerceAtLeast(0)
     }
 
@@ -274,7 +269,6 @@ class GameSession(
 
     private companion object {
         val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
-        val COLOR_ITEMS = MenuItem.entries.filter { it.player != null }
         val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.MAIN_MENU)
     }
 }

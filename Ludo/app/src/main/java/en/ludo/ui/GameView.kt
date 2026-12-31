@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -15,11 +16,12 @@ import en.ludo.R
 import en.ludo.rules.FIRST_HOME
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
-import en.ludo.rules.PIECES_PER_COLOR
+import en.ludo.rules.PIECES_PER_SEAT
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Player
-import en.ludo.rules.PlayerColor
+import en.ludo.rules.Seat
 import en.ludo.rules.YARD
+import en.ludo.rules.playerOf
 
 /**
  * Draws the game and passes remote control buttons to [session].
@@ -42,7 +44,12 @@ class GameView(
     private val panelPaint = fillPaint(context.getColor(R.color.panel))
     private val dimPaint = fillPaint(context.getColor(R.color.dim))
     private val inkPaint = fillPaint(context.getColor(R.color.line))
-    private val colorPaints = COLORS.map { fillPaint(context.getColor(it.colorRes)) }
+    private val palettePaints = PieceColor.entries.map { fillPaint(context.getColor(it.colorRes)) }
+
+    private val unusedPaint = fillPaint(context.getColor(R.color.unused))
+
+    /** Paints of the running game, by seat. */
+    private val seatPaints = Array(SEATS.size) { unusedPaint }
 
     private val trackPaint = strokePaint(context.getColor(R.color.line))
     private val outlinePaint = strokePaint(context.getColor(R.color.line))
@@ -60,7 +67,7 @@ class GameView(
     private val winTexts = listOf(
         R.string.player_1_wins, R.string.player_2_wins, R.string.player_3_wins, R.string.player_4_wins,
     ).map(context::getString)
-    private val colorNames = COLORS.map { context.getString(it.nameRes) }
+    private val paletteNames = PieceColor.entries.map { context.getString(it.nameRes) }
     private val promptTexts = Prompt.entries.map { context.getString(it.textRes) }
     private val hintTexts = Prompt.entries.map { context.getString(it.hintRes) }
     private val newGameText = context.getString(R.string.menu_new_game)
@@ -68,8 +75,6 @@ class GameView(
     private val continueText = context.getString(R.string.menu_continue)
     private val mainMenuText = context.getString(R.string.menu_main)
     private val quitText = context.getString(R.string.menu_quit)
-    /** Names of colors on the setup screen, by the ordinal of the first color. */
-    private val colorPairTexts = COLORS.map { "${colorNames[it.ordinal]}, ${colorNames[it.opposite.ordinal]}" }
     private val playersTexts = PLAYER_COUNTS.map { context.getString(R.string.menu_players, it) }
     private val soundOnText = context.getString(R.string.menu_sound_on)
     private val soundOffText = context.getString(R.string.menu_sound_off)
@@ -140,7 +145,10 @@ class GameView(
     }
 
     private fun pressOk() {
-        val event = session.ok() ?: return
+        val isNewGame = session.selectedMenuItem == MenuItem.PLAY
+        val event = session.ok()
+        if (isNewGame) paintBoard()
+        if (event == null) return
         animation.start(event, SystemClock.uptimeMillis())
         if (ValueAnimator.areAnimatorsEnabled()) postOnAnimation(animationTick) else animation.finish()
     }
@@ -184,11 +192,19 @@ class GameView(
         trackPath.close()
         buildPawn()
 
-        boardBitmap = if (w > 0 && h > 0) {
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { drawBoard(Canvas(it)) }
-        } else {
-            null
+        boardBitmap = if (w > 0 && h > 0) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else null
+        paintBoard()
+    }
+
+    /** Redraws the empty board in the colors of the running game. A seat without a player is neutral. */
+    private fun paintBoard() {
+        for (seat in SEATS) {
+            val isPlaying = session.state.playerOf(seat) != null
+            seatPaints[seat.ordinal] = if (isPlaying) palettePaints[session.gameColors[seat.ordinal].ordinal] else unusedPaint
         }
+        val bitmap = boardBitmap ?: return
+        bitmap.eraseColor(Color.TRANSPARENT)
+        drawBoard(Canvas(bitmap))
     }
 
     private fun buildPawn() {
@@ -228,12 +244,12 @@ class GameView(
             drawPanel(canvas, state, Player.ONE, margin)
             drawPanel(canvas, state, Player.TWO, rightPanel)
         } else {
-            // Every card is next to its color's corner of the board. A color without a player has none.
+            // Every card is next to its seat's corner of the board. A seat without a player has none.
             val middle = boardTop + boardSize / 2
-            drawCard(canvas, state, PlayerColor.RED, margin, middle)
-            drawCard(canvas, state, PlayerColor.BLUE, margin, boardTop)
-            drawCard(canvas, state, PlayerColor.YELLOW, rightPanel, boardTop)
-            drawCard(canvas, state, PlayerColor.GREEN, rightPanel, middle)
+            drawCard(canvas, state, Seat.A, margin, middle)
+            drawCard(canvas, state, Seat.B, margin, boardTop)
+            drawCard(canvas, state, Seat.C, rightPanel, boardTop)
+            drawCard(canvas, state, Seat.D, rightPanel, middle)
         }
         if (event == null && session.isMenuOpen) drawMenu(canvas)
     }
@@ -249,12 +265,12 @@ class GameView(
         for (index in BoardGeometry.track.indices) {
             drawField(canvas, BoardGeometry.track[index], fieldPaint)
         }
-        for (index in COLORS.indices) {
-            val color = COLORS[index]
-            val paint = colorPaints[index]
-            drawField(canvas, BoardGeometry.track[color.startField], paint)
-            drawRings(canvas, BoardGeometry.home(color), paint)
-            drawRings(canvas, BoardGeometry.yard(color), paint)
+        for (index in SEATS.indices) {
+            val seat = SEATS[index]
+            val paint = seatPaints[index]
+            drawField(canvas, BoardGeometry.track[seat.startField], paint)
+            drawRings(canvas, BoardGeometry.home(seat), paint)
+            drawRings(canvas, BoardGeometry.yard(seat), paint)
         }
     }
 
@@ -275,17 +291,17 @@ class GameView(
 
     /** Draws all pieces except up to two that are drawn separately. */
     private fun drawPieces(canvas: Canvas, state: GameState, moving: Move? = null, captured: CapturedPiece? = null) {
-        for (index in COLORS.indices) {
-            val color = COLORS[index]
-            if (state.playerOf(color) == null) continue
-            val positions = state.piecesOf(color)
+        for (index in SEATS.indices) {
+            val seat = SEATS[index]
+            if (state.playerOf(seat) == null) continue
+            val positions = state.piecesOf(seat)
             for (piece in positions.indices) {
-                if (moving != null && color == state.current && piece == moving.piece) continue
-                if (captured != null && color == captured.color && piece == captured.piece) continue
-                val cell = BoardGeometry.cellOf(color, piece, positions[piece])
+                if (moving != null && seat == state.current && piece == moving.piece) continue
+                if (captured != null && seat == captured.seat && piece == captured.piece) continue
+                val cell = BoardGeometry.cellOf(seat, piece, positions[piece])
                 // A light base, so that a piece does not blend with a field of its own color.
                 canvas.drawCircle(centerX(cell), centerY(cell), cellSize * PIECE_BASE_RADIUS, fieldPaint)
-                drawPawn(canvas, centerX(cell), centerY(cell), 1f, colorPaints[index])
+                drawPawn(canvas, centerX(cell), centerY(cell), 1f, seatPaints[index])
             }
         }
     }
@@ -300,29 +316,29 @@ class GameView(
         val from = BoardGeometry.cellOf(state.current, selected.piece, selected.from)
         canvas.drawCircle(centerX(from), centerY(from), cellSize * SELECTED_DISC_RADIUS, inkPaint)
         canvas.drawCircle(centerX(from), centerY(from), cellSize * SELECTION_RADIUS, fieldPaint)
-        drawPawn(canvas, centerX(from), centerY(from), SELECTED_SCALE, colorPaints[state.current.ordinal])
+        drawPawn(canvas, centerX(from), centerY(from), SELECTED_SCALE, seatPaints[state.current.ordinal])
     }
 
     /** The piece hops from field to field, then a captured one slides back to its yard. */
     private fun drawMove(canvas: Canvas, moved: GameEvent.Moved) {
-        val color = moved.before.current
+        val seat = moved.before.current
         val move = moved.move
         val captured = moved.captured
         drawPieces(canvas, moved.before, move, captured)
 
         if (captured != null) {
-            val from = BoardGeometry.cellOf(captured.color, captured.piece, captured.position)
-            val yard = BoardGeometry.cellOf(captured.color, captured.piece, YARD)
-            drawPawnBetween(canvas, from, yard, animation.captureProgress, 0f, colorPaints[captured.color.ordinal])
+            val from = BoardGeometry.cellOf(captured.seat, captured.piece, captured.position)
+            val yard = BoardGeometry.cellOf(captured.seat, captured.piece, YARD)
+            drawPawnBetween(canvas, from, yard, animation.captureProgress, 0f, seatPaints[captured.seat.ordinal])
         }
 
         val step = animation.landedSteps
         val isLanded = step == moved.stepCount
-        val from = BoardGeometry.cellOf(color, move.piece, if (isLanded) move.to else move.from + step)
-        val to = if (isLanded) from else BoardGeometry.cellOf(color, move.piece, move.from + step + 1)
+        val from = BoardGeometry.cellOf(seat, move.piece, if (isLanded) move.to else move.from + step)
+        val to = if (isLanded) from else BoardGeometry.cellOf(seat, move.piece, move.from + step + 1)
         val progress = animation.stepProgress
         val hop = HOP_HEIGHT * 4 * progress * (1 - progress)
-        drawPawnBetween(canvas, from, to, progress, hop, colorPaints[color.ordinal])
+        drawPawnBetween(canvas, from, to, progress, hop, seatPaints[seat.ordinal])
     }
 
     private fun drawPawnBetween(canvas: Canvas, from: Cell, to: Cell, progress: Float, hop: Float, paint: Paint) {
@@ -340,7 +356,7 @@ class GameView(
         canvas.restore()
     }
 
-    /** Side panel of a player with two colors, over the whole height of the board. */
+    /** Side panel of a player with two seats, over the whole height of the board. */
     private fun drawPanel(canvas: Canvas, state: GameState, player: Player, left: Float) {
         val isActive = state.playerOf(state.current) == player
         val center = left + panelWidth / 2
@@ -348,10 +364,10 @@ class GameView(
         canvas.drawText(playerNames[player.ordinal], center, boardTop + cellSize * 1.1f, titlePaint)
 
         var top = boardTop + cellSize * 1.7f
-        for (index in COLORS.indices) {
-            if (state.playerOf(COLORS[index]) != player) continue
-            drawColorRow(canvas, state, COLORS[index], colorNames[index], left, top)
-            if (COLORS[index] == state.current) drawRowFrame(canvas, left, top)
+        for (index in SEATS.indices) {
+            if (state.playerOf(SEATS[index]) != player) continue
+            drawColorRow(canvas, state, SEATS[index], paletteNames[session.gameColors[index].ordinal], left, top)
+            if (SEATS[index] == state.current) drawRowFrame(canvas, left, top)
             top += cellSize * 1.7f
         }
         if (!isActive) return
@@ -360,14 +376,14 @@ class GameView(
         drawPrompt(canvas, center, boardTop + cellSize * 9.2f)
     }
 
-    /** Side card of a player with one color, half as high as the panel. */
-    private fun drawCard(canvas: Canvas, state: GameState, color: PlayerColor, left: Float, top: Float) {
-        val player = state.playerOf(color) ?: return
+    /** Side card of a player with one seat, half as high as the panel. */
+    private fun drawCard(canvas: Canvas, state: GameState, seat: Seat, left: Float, top: Float) {
+        val player = state.playerOf(seat) ?: return
         val center = left + panelWidth / 2
-        val isActive = color == state.current
+        val isActive = seat == state.current
         val gap = cellSize * 0.1f
         if (isActive) drawActiveBackground(canvas, left, top + gap, top + boardSize / 2 - gap)
-        drawColorRow(canvas, state, color, playerNames[player.ordinal], left, top + cellSize * 0.25f)
+        drawColorRow(canvas, state, seat, playerNames[player.ordinal], left, top + cellSize * 0.25f)
         if (!isActive) return
 
         val dieY = top + cellSize * 2.8f
@@ -401,7 +417,7 @@ class GameView(
         canvas.drawText(hintTexts[prompt], x, y + cellSize * 0.8f, textPaint)
     }
 
-    /** Marks which of the player's two colors is on turn. */
+    /** Marks which of the player's two seats is on turn. */
     private fun drawRowFrame(canvas: Canvas, left: Float, top: Float) {
         val inset = cellSize * 0.25f
         val corner = cellSize * 0.25f
@@ -412,11 +428,11 @@ class GameView(
 
     /** Pawn, label and pieces already home. */
     private fun drawColorRow(
-        canvas: Canvas, state: GameState, color: PlayerColor, label: String, left: Float, top: Float,
+        canvas: Canvas, state: GameState, seat: Seat, label: String, left: Float, top: Float,
     ) {
         val inset = cellSize * 0.25f
         val height = cellSize * 1.5f
-        val paint = colorPaints[color.ordinal]
+        val paint = seatPaints[seat.ordinal]
         val pawnX = left + cellSize * 0.9f
         canvas.drawCircle(pawnX, top + height / 2, cellSize * 0.5f, fieldPaint)
         drawPawn(canvas, pawnX, top + height / 2, 1.1f, paint)
@@ -424,13 +440,13 @@ class GameView(
         val contentCenter = (pawnX + cellSize * 0.5f + left + panelWidth - inset) / 2
         canvas.drawText(label, contentCenter, top + cellSize * 0.65f, textPaint)
 
-        val positions = state.piecesOf(color)
+        val positions = state.piecesOf(seat)
         var home = 0
         for (piece in positions.indices) if (positions[piece] >= FIRST_HOME) home++
         val gap = cellSize * 0.45f
         val dotRadius = cellSize * 0.14f
-        for (dot in 0 until PIECES_PER_COLOR) {
-            val x = contentCenter + (dot - (PIECES_PER_COLOR - 1) / 2f) * gap
+        for (dot in 0 until PIECES_PER_SEAT) {
+            val x = contentCenter + (dot - (PIECES_PER_SEAT - 1) / 2f) * gap
             if (dot < home) canvas.drawCircle(x, top + cellSize * 1.1f, dotRadius, fieldPaint)
             canvas.drawCircle(x, top + cellSize * 1.1f, dotRadius, lightLinePaint)
         }
@@ -500,13 +516,13 @@ class GameView(
             canvas.drawRoundRect(center - half, top, center + half, top + itemHeight, corner, corner, background)
             val item = items[index]
             val baseline = top + itemHeight * 0.68f
-            val player = item.player
-            if (player == null) {
+            val seat = item.seat
+            if (seat == null) {
                 canvas.drawText(menuText(item), center, baseline, if (isSelected) darkTextPaint else textPaint)
             } else {
-                drawColorItem(canvas, player, center, top + itemHeight / 2, isSelected)
+                drawColorItem(canvas, seat, center, top + itemHeight / 2, isSelected)
             }
-            if (isSelected && (player != null || item == MenuItem.PLAYERS || item == MenuItem.SOUND)) {
+            if (isSelected && (seat != null || item == MenuItem.PLAYERS || item == MenuItem.SOUND)) {
                 canvas.drawText("◀", center - half + cellSize * 0.6f, baseline, darkTextPaint)
                 canvas.drawText("▶", center + half - cellSize * 0.6f, baseline, darkTextPaint)
             }
@@ -514,25 +530,22 @@ class GameView(
         }
     }
 
-    /** Player name, pieces and names of the colors, so that it does not depend on colors alone. */
-    private fun drawColorItem(canvas: Canvas, player: Player, center: Float, y: Float, isSelected: Boolean) {
+    /** Player, piece and name of the color, so that the choice does not depend on seeing colors. */
+    private fun drawColorItem(canvas: Canvas, seat: Seat, center: Float, y: Float, isSelected: Boolean) {
+        val player = playerOf(seat, session.playerCount) ?: return
+        val color = session.chosenColors[seat.ordinal].ordinal
         val paint = if (isSelected) darkSmallTextPaint else textPaint
         val baseline = y + cellSize * 0.18f
-        val colors = session.chosenColors[player.ordinal]
-        canvas.drawText(playerNames[player.ordinal], center - cellSize * 2.3f, baseline, paint)
-        for (index in colors.indices) {
-            val x = center + cellSize * (-0.5f + index * 0.85f)
-            canvas.drawCircle(x, y, cellSize * 0.42f, fieldPaint)
-            drawPawn(canvas, x, y, 1f, colorPaints[colors[index].ordinal])
-        }
-        val names = if (colors.size == 2) colorPairTexts else colorNames
-        canvas.drawText(names[colors[0].ordinal], center + cellSize * 2.25f, baseline, paint)
+        canvas.drawText(playerNames[player.ordinal], center - cellSize * 2.1f, baseline, paint)
+        canvas.drawCircle(center, y, cellSize * 0.5f, fieldPaint)
+        drawPawn(canvas, center, y, 1.1f, palettePaints[color])
+        canvas.drawText(paletteNames[color], center + cellSize * 2.1f, baseline, paint)
     }
 
     private fun menuText(item: MenuItem): String = when (item) {
         MenuItem.CONTINUE -> continueText
         MenuItem.NEW_GAME -> newGameText
-        MenuItem.COLOR_1, MenuItem.COLOR_2, MenuItem.COLOR_3, MenuItem.COLOR_4 -> "" // Drawn by drawColorItem.
+        MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D -> "" // Drawn by drawColorItem.
         MenuItem.PLAYERS -> playersTexts[session.playerCount - PLAYER_COUNTS.first]
         MenuItem.PLAY -> playText
         MenuItem.SOUND -> if (session.isSoundOn) soundOnText else soundOffText
@@ -562,22 +575,32 @@ class GameView(
         const val ROLL_ANGLE = 270f
         val ROLLING_FACES = intArrayOf(3, 5, 1, 6, 2, 4)
 
-        val COLORS = PlayerColor.entries
+        val SEATS = Seat.entries
 
-        val PlayerColor.colorRes: Int
+        val PieceColor.colorRes: Int
             get() = when (this) {
-                PlayerColor.RED -> R.color.player_red
-                PlayerColor.BLUE -> R.color.player_blue
-                PlayerColor.YELLOW -> R.color.player_yellow
-                PlayerColor.GREEN -> R.color.player_green
+                PieceColor.RED -> R.color.piece_red
+                PieceColor.ORANGE -> R.color.piece_orange
+                PieceColor.YELLOW -> R.color.piece_yellow
+                PieceColor.GREEN -> R.color.piece_green
+                PieceColor.TEAL -> R.color.piece_teal
+                PieceColor.BLUE -> R.color.piece_blue
+                PieceColor.PURPLE -> R.color.piece_purple
+                PieceColor.PINK -> R.color.piece_pink
+                PieceColor.BLACK -> R.color.piece_black
             }
 
-        val PlayerColor.nameRes: Int
+        val PieceColor.nameRes: Int
             get() = when (this) {
-                PlayerColor.RED -> R.string.red
-                PlayerColor.BLUE -> R.string.blue
-                PlayerColor.YELLOW -> R.string.yellow
-                PlayerColor.GREEN -> R.string.green
+                PieceColor.RED -> R.string.red
+                PieceColor.ORANGE -> R.string.orange
+                PieceColor.YELLOW -> R.string.yellow
+                PieceColor.GREEN -> R.string.green
+                PieceColor.TEAL -> R.string.teal
+                PieceColor.BLUE -> R.string.blue
+                PieceColor.PURPLE -> R.string.purple
+                PieceColor.PINK -> R.string.pink
+                PieceColor.BLACK -> R.string.black
             }
 
         val Prompt.textRes: Int

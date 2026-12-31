@@ -3,7 +3,7 @@ package en.ludo.ui
 import en.ludo.rules.FIRST_HOME
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
-import en.ludo.rules.PlayerColor
+import en.ludo.rules.Seat
 import en.ludo.rules.YARD
 
 /** Something that just happened in the game and is worth showing and hearing. */
@@ -24,4 +24,4 @@ sealed interface GameEvent {
     }
 }
 
-data class CapturedPiece(val color: PlayerColor, val piece: Int, val position: Int)
+data class CapturedPiece(val seat: Seat, val piece: Int, val position: Int)

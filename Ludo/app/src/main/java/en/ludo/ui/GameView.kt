@@ -1,18 +1,24 @@
 package en.ludo.ui
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import en.ludo.R
 import en.ludo.rules.FIRST_HOME
+import en.ludo.rules.GameState
+import en.ludo.rules.Move
 import en.ludo.rules.PIECES_PER_COLOR
 import en.ludo.rules.Player
 import en.ludo.rules.PlayerColor
+import en.ludo.rules.YARD
 
 /**
  * Draws the game and passes remote control buttons to [session].
@@ -21,7 +27,14 @@ import en.ludo.rules.PlayerColor
  * Loops in drawing code use indexes, because iterators would allocate on every frame.
  */
 @SuppressLint("ViewConstructor") // Never inflated from XML.
-class GameView(context: Context, private val session: GameSession) : View(context) {
+class GameView(
+    context: Context,
+    private val session: GameSession,
+    private val sounds: SoundPlayer,
+) : View(context) {
+
+    private val animation = GameAnimation(::playSound)
+    private val animationTick = Runnable(::tick)
 
     private val boardPaint = fillPaint(context.getColor(R.color.board))
     private val fieldPaint = fillPaint(context.getColor(R.color.field))
@@ -45,8 +58,11 @@ class GameView(context: Context, private val session: GameSession) : View(contex
     private val promptTexts = Prompt.entries.map { context.getString(it.textRes) }
     private val hintTexts = Prompt.entries.map { context.getString(it.hintRes) }
     private val menuTexts = MenuItem.entries.map { context.getString(it.textRes) }
+    private val soundOffText = context.getString(R.string.menu_sound_off)
     private val pausedText = context.getString(R.string.paused)
 
+    /** The empty board, drawn once so that animations stay cheap on a weak GPU. */
+    private var boardBitmap: Bitmap? = null
     private val trackPath = Path()
     /** A pawn centered on 0,0 for a cell of the current size. */
     private val pawnPath = Path()
@@ -67,15 +83,22 @@ class GameView(context: Context, private val session: GameSession) : View(contex
     // Input
 
     fun back() {
+        animation.finish()
         session.back()
         invalidate()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (animation.isRunning && isGameKey(keyCode)) {
+            // The press only skips the animation, so that nobody confirms what they have not seen.
+            if (event.repeatCount == 0) animation.finish()
+            invalidate()
+            return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
                 // A held button must not play several turns.
-                if (event.repeatCount == 0) session.ok()
+                if (event.repeatCount == 0) pressOk()
             KeyEvent.KEYCODE_DPAD_LEFT -> session.previousPiece()
             KeyEvent.KEYCODE_DPAD_RIGHT -> session.nextPiece()
             KeyEvent.KEYCODE_DPAD_UP -> session.menuUp()
@@ -84,6 +107,33 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         }
         invalidate()
         return true
+    }
+
+    private fun isGameKey(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+        else -> false
+    }
+
+    private fun pressOk() {
+        val wasSoundOn = session.isSoundOn
+        val event = session.ok()
+        if (event != null) {
+            animation.start(event, SystemClock.uptimeMillis())
+            if (ValueAnimator.areAnimatorsEnabled()) postOnAnimation(animationTick) else animation.finish()
+        }
+        if (session.isSoundOn && !wasSoundOn) playSound(Sound.HOME)
+    }
+
+    private fun tick() {
+        if (!animation.isRunning) return
+        animation.update(SystemClock.uptimeMillis())
+        invalidate()
+        if (animation.isRunning) postOnAnimation(animationTick)
+    }
+
+    private fun playSound(sound: Sound) {
+        if (session.isSoundOn) sounds.play(sound)
     }
 
     // Layout
@@ -112,6 +162,12 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         }
         trackPath.close()
         buildPawn()
+
+        boardBitmap = if (w > 0 && h > 0) {
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { drawBoard(Canvas(it)) }
+        } else {
+            null
+        }
     }
 
     private fun buildPawn() {
@@ -130,11 +186,21 @@ class GameView(context: Context, private val session: GameSession) : View(contex
     // Drawing
 
     override fun onDraw(canvas: Canvas) {
-        drawBoard(canvas)
-        drawPieces(canvas)
-        drawPanel(canvas, Player.ONE, margin)
-        drawPanel(canvas, Player.TWO, width - margin - panelWidth)
-        if (session.isMenuOpen) drawMenu(canvas)
+        val event = animation.event
+        val moved = event as? GameEvent.Moved
+        // Until a move is finished, the screen shows the state before it.
+        val state = moved?.before ?: session.state
+
+        boardBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        if (moved == null) {
+            drawPieces(canvas, state)
+            if (event == null) drawSelection(canvas, state)
+        } else {
+            drawMove(canvas, moved)
+        }
+        drawPanel(canvas, state, Player.ONE, margin)
+        drawPanel(canvas, state, Player.TWO, width - margin - panelWidth)
+        if (event == null && session.isMenuOpen) drawMenu(canvas)
     }
 
     private fun drawBoard(canvas: Canvas) {
@@ -172,21 +238,24 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         canvas.drawCircle(centerX(cell), centerY(cell), cellSize * FIELD_RADIUS, outlinePaint)
     }
 
-    private fun drawPieces(canvas: Canvas) {
-        val state = session.state
-        val selected = session.selectedMove
+    /** Draws all pieces except up to two that are drawn separately. */
+    private fun drawPieces(canvas: Canvas, state: GameState, moving: Move? = null, captured: CapturedPiece? = null) {
         for (index in COLORS.indices) {
             val color = COLORS[index]
             val positions = state.piecesOf(color)
             for (piece in positions.indices) {
-                if (selected != null && color == state.current && piece == selected.piece) continue
+                if (moving != null && color == state.current && piece == moving.piece) continue
+                if (captured != null && color == captured.color && piece == captured.piece) continue
                 val cell = BoardGeometry.cellOf(color, piece, positions[piece])
                 // A light base, so that a piece does not blend with a field of its own color.
                 canvas.drawCircle(centerX(cell), centerY(cell), cellSize * PIECE_BASE_RADIUS, fieldPaint)
                 drawPawn(canvas, centerX(cell), centerY(cell), 1f, colorPaints[index])
             }
         }
-        if (selected == null) return
+    }
+
+    private fun drawSelection(canvas: Canvas, state: GameState) {
+        val selected = session.selectedMove ?: return
 
         // The target gets a ring, the selected piece a filled disc and a bigger pawn.
         val target = BoardGeometry.cellOf(state.current, selected.piece, selected.to)
@@ -198,6 +267,34 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         drawPawn(canvas, centerX(from), centerY(from), SELECTED_SCALE, colorPaints[state.current.ordinal])
     }
 
+    /** The piece hops from field to field, then a captured one slides back to its yard. */
+    private fun drawMove(canvas: Canvas, moved: GameEvent.Moved) {
+        val color = moved.before.current
+        val move = moved.move
+        val captured = moved.captured
+        drawPieces(canvas, moved.before, move, captured)
+
+        if (captured != null) {
+            val from = BoardGeometry.cellOf(captured.color, captured.piece, captured.position)
+            val yard = BoardGeometry.cellOf(captured.color, captured.piece, YARD)
+            drawPawnBetween(canvas, from, yard, animation.captureProgress, 0f, colorPaints[captured.color.ordinal])
+        }
+
+        val step = animation.landedSteps
+        val isLanded = step == moved.stepCount
+        val from = BoardGeometry.cellOf(color, move.piece, if (isLanded) move.to else move.from + step)
+        val to = if (isLanded) from else BoardGeometry.cellOf(color, move.piece, move.from + step + 1)
+        val progress = animation.stepProgress
+        val hop = HOP_HEIGHT * 4 * progress * (1 - progress)
+        drawPawnBetween(canvas, from, to, progress, hop, colorPaints[color.ordinal])
+    }
+
+    private fun drawPawnBetween(canvas: Canvas, from: Cell, to: Cell, progress: Float, hop: Float, paint: Paint) {
+        val x = centerX(from) + (centerX(to) - centerX(from)) * progress
+        val y = centerY(from) + (centerY(to) - centerY(from)) * progress
+        drawPawn(canvas, x, y - hop * cellSize, SELECTED_SCALE, paint)
+    }
+
     private fun drawPawn(canvas: Canvas, x: Float, y: Float, scale: Float, paint: Paint) {
         canvas.save()
         canvas.translate(x, y)
@@ -207,8 +304,8 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         canvas.restore()
     }
 
-    private fun drawPanel(canvas: Canvas, player: Player, left: Float) {
-        val isActive = session.state.current.player == player
+    private fun drawPanel(canvas: Canvas, state: GameState, player: Player, left: Float) {
+        val isActive = state.current.player == player
         val center = left + panelWidth / 2
         if (isActive) {
             val corner = cellSize * 0.4f
@@ -220,23 +317,31 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         var top = boardTop + cellSize * 1.7f
         for (index in COLORS.indices) {
             if (COLORS[index].player != player) continue
-            drawColorRow(canvas, COLORS[index], left, top)
+            drawColorRow(canvas, state, COLORS[index], left, top)
             top += cellSize * 1.7f
         }
         if (!isActive) return
 
+        val dieY = boardTop + cellSize * 6.9f
+        when (animation.event) {
+            null -> drawDie(canvas, center, dieY, session.shownRoll)
+            is GameEvent.Rolled -> drawRollingDie(canvas, center, dieY)
+            is GameEvent.Moved -> drawDie(canvas, center, dieY, state.lastRoll)
+        }
+        // The text would give away the result of a roll that is still being shown.
+        if (animation.isRunning) return
+
         val prompt = session.prompt.ordinal
-        drawDie(canvas, center, boardTop + cellSize * 6.9f)
         canvas.drawText(promptTexts[prompt], center, boardTop + cellSize * 9.2f, titlePaint)
         canvas.drawText(hintTexts[prompt], center, boardTop + cellSize * 10.1f, textPaint)
     }
 
     /** Pawn, name and pieces already home. The color on turn is framed. */
-    private fun drawColorRow(canvas: Canvas, color: PlayerColor, left: Float, top: Float) {
+    private fun drawColorRow(canvas: Canvas, state: GameState, color: PlayerColor, left: Float, top: Float) {
         val inset = cellSize * 0.25f
         val height = cellSize * 1.5f
         val paint = colorPaints[color.ordinal]
-        if (color == session.state.current) {
+        if (color == state.current) {
             val corner = cellSize * 0.25f
             canvas.drawRoundRect(
                 left + inset, top, left + panelWidth - inset, top + height, corner, corner, lightLinePaint,
@@ -249,7 +354,7 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         val contentCenter = (pawnX + cellSize * 0.5f + left + panelWidth - inset) / 2
         canvas.drawText(colorNames[color.ordinal], contentCenter, top + cellSize * 0.65f, textPaint)
 
-        val positions = session.state.piecesOf(color)
+        val positions = state.piecesOf(color)
         var home = 0
         for (piece in positions.indices) if (positions[piece] >= FIRST_HOME) home++
         val gap = cellSize * 0.45f
@@ -261,14 +366,23 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         }
     }
 
+    private fun drawRollingDie(canvas: Canvas, x: Float, y: Float) {
+        val left = 1 - animation.rollProgress
+        canvas.save()
+        canvas.rotate(ROLL_ANGLE * left, x, y)
+        canvas.scale(1 - 0.2f * left, 1 - 0.2f * left, x, y)
+        drawDie(canvas, x, y, ROLLING_FACES[animation.rollFrame % ROLLING_FACES.size])
+        canvas.restore()
+    }
+
     /** The die is blank until it is rolled. */
-    private fun drawDie(canvas: Canvas, x: Float, y: Float) {
+    private fun drawDie(canvas: Canvas, x: Float, y: Float, value: Int?) {
         val half = cellSize * 1.1f
         val corner = cellSize * 0.35f
         canvas.drawRoundRect(x - half, y - half, x + half, y + half, corner, corner, fieldPaint)
         canvas.drawRoundRect(x - half, y - half, x + half, y + half, corner, corner, outlinePaint)
 
-        val value = session.shownRoll ?: return
+        if (value == null) return
         val offset = cellSize * 0.6f
         if (value % 2 == 1) drawPip(canvas, x, y)
         if (value >= 2) {
@@ -310,8 +424,9 @@ class GameView(context: Context, private val session: GameSession) : View(contex
             // The selected item is also wider, so it does not stand out by color alone.
             val half = if (isSelected) halfWidth * 1.15f else halfWidth
             canvas.drawRoundRect(center - half, top, center + half, top + itemHeight, corner, corner, background)
+            val isSoundOff = items[index] == MenuItem.SOUND && !session.isSoundOn
             canvas.drawText(
-                menuTexts[items[index].ordinal], center, top + itemHeight * 0.68f,
+                if (isSoundOff) soundOffText else menuTexts[items[index].ordinal], center, top + itemHeight * 0.68f,
                 if (isSelected) darkTextPaint else textPaint,
             )
             top += step
@@ -333,7 +448,11 @@ class GameView(context: Context, private val session: GameSession) : View(contex
         const val SELECTION_RADIUS = 0.46f
         const val SELECTED_DISC_RADIUS = 0.6f
 
+        const val HOP_HEIGHT = 0.35f
+
         const val SELECTED_SCALE = 1.25f
+        const val ROLL_ANGLE = 270f
+        val ROLLING_FACES = intArrayOf(3, 5, 1, 6, 2, 4)
 
         val COLORS = PlayerColor.entries
 
@@ -373,6 +492,7 @@ class GameView(context: Context, private val session: GameSession) : View(contex
             get() = when (this) {
                 MenuItem.CONTINUE -> R.string.menu_continue
                 MenuItem.NEW_GAME -> R.string.menu_new_game
+                MenuItem.SOUND -> R.string.menu_sound_on
                 MenuItem.QUIT -> R.string.menu_quit
             }
 

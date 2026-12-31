@@ -4,17 +4,26 @@ import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
 import en.ludo.rules.Player
+import en.ludo.rules.PlayerColor
+import en.ludo.rules.YARD
 
 /** What the current player is asked to do. */
 enum class Prompt { ROLL, ROLL_AGAIN, TRY_AGAIN, CHOOSE_PIECE, NO_MOVE }
 
-enum class MenuItem { CONTINUE, NEW_GAME, QUIT }
+enum class MenuItem { CONTINUE, NEW_GAME, SOUND, QUIT }
 
 /**
  * One sitting at the TV: turns remote control buttons into game actions and holds what
  * the screen shows. Has no Android dependencies, so whole games can be played in tests.
  */
-class GameSession(private val rules: GameRules, private val onQuit: () -> Unit) {
+class GameSession(
+    private val rules: GameRules,
+    savedGame: GameState? = null,
+    isSoundOn: Boolean = true,
+    private val onQuit: () -> Unit,
+) {
+    var isSoundOn = isSoundOn
+        private set
 
     var state = GameState()
         private set
@@ -46,14 +55,30 @@ class GameSession(private val rules: GameRules, private val onQuit: () -> Unit) 
     /** State after a turn that passed without a move. Waits until the players have seen the roll. */
     private var passedState: GameState? = null
 
-    fun ok() {
+    /** The game to continue after a restart, or null when it is over. */
+    val gameToSave: GameState? get() = if (winner != null) null else passedState ?: state
+
+    init {
+        if (savedGame != null) {
+            val prompt = when {
+                savedGame.awaitingMove -> Prompt.CHOOSE_PIECE
+                savedGame.failedRolls > 0 -> Prompt.TRY_AGAIN
+                else -> Prompt.ROLL
+            }
+            show(savedGame, prompt)
+        }
+    }
+
+    /** Returns what happened in the game, or null when only the screen changed. */
+    fun ok(): GameEvent? {
         val passed = passedState
         when {
             isMenuOpen -> activate(menuItems[selectedMenuIndex])
             passed != null -> show(passed, Prompt.ROLL)
-            state.awaitingMove -> movePiece()
-            else -> roll()
+            state.awaitingMove -> return movePiece()
+            else -> return roll()
         }
+        return null
     }
 
     fun previousPiece() = selectPiece(-1)
@@ -73,7 +98,7 @@ class GameSession(private val rules: GameRules, private val onQuit: () -> Unit) 
         }
     }
 
-    private fun roll() {
+    private fun roll(): GameEvent {
         val rolled = rules.roll(state)
         when {
             rolled.current != state.current -> {
@@ -83,14 +108,29 @@ class GameSession(private val rules: GameRules, private val onQuit: () -> Unit) 
             rolled.awaitingMove -> show(rolled, Prompt.CHOOSE_PIECE)
             else -> show(rolled, Prompt.TRY_AGAIN)
         }
+        return GameEvent.Rolled(checkNotNull(rolled.lastRoll), isUsable = rolled.awaitingMove)
     }
 
-    private fun movePiece() {
-        val color = state.current
-        val moved = rules.move(state, moves[selectedIndex])
+    private fun movePiece(): GameEvent {
+        val before = state
+        val move = moves[selectedIndex]
+        val color = before.current
+        val moved = rules.move(before, move)
         show(moved, if (moved.current == color) Prompt.ROLL_AGAIN else Prompt.ROLL)
         winner = moved.winner
         if (winner != null) openMenu(END_MENU)
+        return GameEvent.Moved(before, move, capturedPiece(before, moved), isWin = winner != null)
+    }
+
+    private fun capturedPiece(before: GameState, after: GameState): CapturedPiece? {
+        for (color in PlayerColor.entries) {
+            before.piecesOf(color).forEachIndexed { piece, position ->
+                if (position != YARD && after.piecesOf(color)[piece] == YARD) {
+                    return CapturedPiece(color, piece, position)
+                }
+            }
+        }
+        return null
     }
 
     private fun show(newState: GameState, newPrompt: Prompt) {
@@ -119,6 +159,7 @@ class GameSession(private val rules: GameRules, private val onQuit: () -> Unit) 
                 winner = null
                 show(GameState(), Prompt.ROLL)
             }
+            MenuItem.SOUND -> isSoundOn = !isSoundOn
             MenuItem.QUIT -> onQuit()
         }
     }
@@ -133,7 +174,7 @@ class GameSession(private val rules: GameRules, private val onQuit: () -> Unit) 
     }
 
     private companion object {
-        val PAUSE_MENU = listOf(MenuItem.CONTINUE, MenuItem.NEW_GAME, MenuItem.QUIT)
+        val PAUSE_MENU = listOf(MenuItem.CONTINUE, MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
         val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.QUIT)
     }
 }

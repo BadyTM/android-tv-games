@@ -18,7 +18,10 @@ Sources in `app/src/main/java/en/ludo/`:
 - `rules/`: game state, legal moves, applying moves. Pure Kotlin, no
   `android.*` imports. State is immutable, dice are injected.
 - `ui/`: `GameSession` (what each button does, menus, no `android.*` imports),
-  `GameView` (drawing, key input), board geometry.
+  `GameAnimation` (timing, which sound when, also pure Kotlin), `GameView`
+  (drawing, key input), `SoundPlayer`, board geometry.
+- `GameStorage`: unfinished game and sound setting in `SharedPreferences`.
+- `res/raw/`: original sounds synthesized for this game, no third-party audio.
 - `MainActivity`: only hosts the view and handles the lifecycle.
 
 The UI never decides rules. It asks `rules/` for legal moves and draws the

@@ -9,13 +9,25 @@ import en.ludo.rules.GameRules
 import en.ludo.rules.RandomDice
 import en.ludo.ui.GameSession
 import en.ludo.ui.GameView
+import en.ludo.ui.SoundPlayer
 
 class MainActivity : Activity() {
+    private lateinit var storage: GameStorage
+    private lateinit var session: GameSession
+    private lateinit var sounds: SoundPlayer
     private lateinit var gameView: GameView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        gameView = GameView(this, GameSession(GameRules(RandomDice()), onQuit = ::finish))
+        storage = GameStorage(this)
+        session = GameSession(
+            rules = GameRules(RandomDice()),
+            savedGame = storage.loadGame(),
+            isSoundOn = storage.loadSoundOn(),
+            onQuit = ::finish,
+        )
+        sounds = SoundPlayer(this)
+        gameView = GameView(this, session, sounds)
         setContentView(gameView)
         gameView.requestFocus()
 
@@ -25,6 +37,16 @@ class MainActivity : Activity() {
                 gameView::back,
             )
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        storage.save(session.gameToSave, session.isSoundOn)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        sounds.release()
     }
 
     /** Only called before Android 13. Newer versions use the callback registered above. */

@@ -23,5 +23,7 @@
     <string name="player_2_wins">Player 2 wins!</string>
     <string name="menu_continue">Continue</string>
     <string name="menu_new_game">New game</string>
+    <string name="menu_sound_on">Sound: on</string>
+    <string name="menu_sound_off">Sound: off</string>
     <string name="menu_quit">Quit</string>
 </resources>

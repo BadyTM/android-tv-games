@@ -87,8 +87,4 @@ class GameRules(private val dice: Dice) {
         while (state.isFinished(next)) next = next.next
         return state.copy(current = next, awaitingMove = false, failedRolls = 0)
     }
-
-    private companion object {
-        const val MAX_TRIES = 3
-    }
 }

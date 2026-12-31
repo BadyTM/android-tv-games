@@ -5,6 +5,9 @@ const val COLOR_COUNT = 4
 const val PIECES_PER_COLOR = 4
 const val DIE_MAX = 6
 
+/** Rolls a color gets to throw a 6 when it has nothing to move. */
+const val MAX_TRIES = 3
+
 /*
  * A piece's position is the number of steps it has made from its color's start field:
  * YARD, then 0..39 on the track, then 40..43 in the home fields.

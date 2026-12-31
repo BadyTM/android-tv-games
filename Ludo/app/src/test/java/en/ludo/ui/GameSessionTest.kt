@@ -126,6 +126,61 @@ class GameSessionTest {
     }
 
     @Test
+    fun `sound is switched in the menu, which stays open`() {
+        val session = session()
+        assertTrue(session.isSoundOn)
+        session.back()
+        repeat(2) { session.menuDown() }
+        session.ok()
+        assertFalse(session.isSoundOn)
+        assertTrue(session.isMenuOpen)
+        session.ok()
+        assertTrue(session.isSoundOn)
+    }
+
+    @Test
+    fun `OK reports rolls, moves and captures`() {
+        // Red walks to field 11, where blue stands after leaving the yard and one step.
+        val session = session(6, 5, 6, 1, 1, 1, 1, 1, 1, 1, 6)
+        assertEquals(GameEvent.Rolled(6, isUsable = true), session.ok())
+        val left = session.ok() as GameEvent.Moved
+        assertEquals(1, left.stepCount)
+        assertNull(left.captured)
+
+        session.pressOk(2) // Red moves to 5.
+        session.pressOk(4) // Blue leaves the yard and moves to field 11.
+        repeat(2) { // Yellow and green fail three times.
+            repeat(2) { session.ok() }
+            assertEquals(GameEvent.Rolled(1, isUsable = false), session.ok())
+            assertNull(session.ok())
+        }
+        assertEquals(RED, session.state.current)
+        session.ok()
+        while (session.selectedMove?.from != 5) session.nextPiece()
+        val capture = session.ok() as GameEvent.Moved
+        assertEquals(CapturedPiece(BLUE, 0, 1), capture.captured)
+        assertFalse(capture.isWin)
+    }
+
+    @Test
+    fun `saved game continues where it stopped`() {
+        val session = session(6, 6, 6)
+        session.pressOk(5)
+        val restored = GameSession(GameRules { 1 }, savedGame = session.gameToSave, onQuit = {})
+        assertEquals(session.state, restored.state)
+        assertEquals(Prompt.CHOOSE_PIECE, restored.prompt)
+        assertEquals(session.moves, restored.moves)
+    }
+
+    @Test
+    fun `saving after an unusable roll does not give it back`() {
+        val session = session(1, 2, 3)
+        session.pressOk(3)
+        assertEquals(RED, session.state.current)
+        assertEquals(BLUE, session.gameToSave?.current)
+    }
+
+    @Test
     fun `whole games can be played with the remote only`() {
         repeat(20) { seed ->
             val random = Random(seed)
@@ -137,6 +192,7 @@ class GameSessionTest {
             }
             assertNotNull(session.winner)
             assertEquals(session.state.winner, session.winner)
+            assertNull(session.gameToSave)
             assertEquals(listOf(MenuItem.NEW_GAME, MenuItem.QUIT), session.menuItems)
 
             session.ok()

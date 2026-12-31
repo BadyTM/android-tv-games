@@ -1,6 +1,6 @@
 # Ludo: game plan
 
-**Goal:** a board game for two people on the couch, passing one remote.
+**Goal:** a board game for two to four people on the couch, passing one remote.
 Personal use only.
 **Name:** Ludo.
 
@@ -9,8 +9,10 @@ Defaults to start with. Change them here first, then in code and tests.
 
 **Setup**
 - Track of 40 fields, 4 colors, 4 pieces per color, 4 home fields per color.
-- Player 1 has red and yellow, player 2 has blue and green.
-- Turn order: red, blue, yellow, green, so the players alternate.
+- 2 players: player 1 has red and yellow, player 2 has blue and green.
+- 3 players: red, blue and yellow, one color each. Green does not play.
+- 4 players: one color each.
+- Turn order: red, blue, yellow, green.
 
 **Turn**
 - One six-sided die. A 6 gives another roll after the move.
@@ -24,20 +26,23 @@ Defaults to start with. Change them here first, then in code and tests.
 
 **Landing**
 - Landing on an opponent's piece sends it back to its yard.
-- A field with your own piece, of either of your colors, is blocked.
+- A field with your own piece, of any of your colors, is blocked.
 - Passing over pieces is allowed, on the track and at home.
 - Home needs an exact count. Moves beyond the last home field are illegal.
 
 **End**
 - A color with all 4 pieces home is skipped.
-- The player who gets both colors home first wins.
+- The player who gets all their colors home first wins and the game ends.
 
 ## Controls
 - OK: roll the die, confirm the selected piece.
 - Left / Right: switch between pieces that can move.
 - OK, Left or Right during an animation only skips it.
-- Up / Down: move in a menu.
-- Back: pause menu (continue, new game, sound, quit). On the win screen it quits.
+- Up / Down: move in a menu. Left / Right: change the selected setting.
+- The app always opens in the main menu: continue (only with an unfinished
+  game), new game, number of players, sound, quit.
+- Back: pause menu (continue, new game, sound, main menu). On the win screen it
+  opens the main menu, in the main menu it quits.
 
 ## Phases
 
@@ -62,6 +67,7 @@ Defaults to start with. Change them here first, then in code and tests.
 - [x] Piece and die animations, short enough not to slow the game
 - [x] Sounds with a mute option
 - [x] Save on pause and resume after restart
+- [x] Main menu, 2 to 4 players
 
 ### Phase 4: optional twists, only when Mirek asks
 - Two dice and a choice of which piece uses which

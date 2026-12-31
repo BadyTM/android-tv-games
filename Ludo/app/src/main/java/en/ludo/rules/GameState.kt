@@ -4,6 +4,7 @@ const val TRACK_SIZE = 40
 const val COLOR_COUNT = 4
 const val PIECES_PER_COLOR = 4
 const val DIE_MAX = 6
+val PLAYER_COUNTS = 2..COLOR_COUNT
 
 /** Rolls a color gets to throw a 6 when it has nothing to move. */
 const val MAX_TRIES = 3
@@ -24,6 +25,7 @@ const val LAST_HOME = FIRST_HOME + PIECES_PER_COLOR - 1
  * @property lastRoll the last rolled value, kept after the turn passes so it can be shown
  * @property awaitingMove true when [lastRoll] must be used for a move, false when it is time to roll
  * @property failedRolls rolls already spent in this turn trying to get a 6
+ * @property playerCount two players have two colors each, more players have one
  */
 data class GameState(
     val pieces: List<List<Int>> = List(COLOR_COUNT) { List(PIECES_PER_COLOR) { YARD } },
@@ -31,11 +33,19 @@ data class GameState(
     val lastRoll: Int? = null,
     val awaitingMove: Boolean = false,
     val failedRolls: Int = 0,
+    val playerCount: Int = 2,
 ) {
     val winner: Player?
-        get() = Player.entries.firstOrNull { player ->
-            PlayerColor.entries.all { it.player != player || isFinished(it) }
+        get() = Player.entries.take(playerCount).firstOrNull { player ->
+            PlayerColor.entries.all { playerOf(it) != player || isFinished(it) }
         }
+
+    /** The player who owns [color], or null when the color does not play. */
+    fun playerOf(color: PlayerColor): Player? = when {
+        playerCount == 2 -> Player.entries[color.ordinal % 2]
+        color.ordinal < playerCount -> Player.entries[color.ordinal]
+        else -> null
+    }
 
     fun piecesOf(color: PlayerColor): List<Int> = pieces[color.ordinal]
 

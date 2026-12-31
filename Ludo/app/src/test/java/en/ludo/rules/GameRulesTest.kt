@@ -23,7 +23,8 @@ class GameRulesTest {
         yellow: List<Int> = yard,
         green: List<Int> = yard,
         current: PlayerColor = RED,
-    ) = GameState(listOf(red, blue, yellow, green), current)
+        players: Int = 2,
+    ) = GameState(listOf(red, blue, yellow, green), current, playerCount = players)
 
     private fun GameState.roll(value: Int) = GameRules { value }.roll(this)
     private fun GameState.targets() = GameRules { 1 }.legalMoves(this).map { it.to }
@@ -43,8 +44,15 @@ class GameRulesTest {
     }
 
     @Test
-    fun `players own opposite colors and starts are ten fields apart`() {
-        assertEquals(listOf(Player.ONE, Player.TWO, Player.ONE, Player.TWO), PlayerColor.entries.map { it.player })
+    fun `colors are split by the number of players`() {
+        fun owners(players: Int) = PlayerColor.entries.map { state(players = players).playerOf(it) }
+        assertEquals(listOf(Player.ONE, Player.TWO, Player.ONE, Player.TWO), owners(2))
+        assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, null), owners(3))
+        assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, Player.FOUR), owners(4))
+    }
+
+    @Test
+    fun `starts are ten fields apart`() {
         assertEquals(listOf(0, 10, 20, 30), PlayerColor.entries.map { it.startField })
     }
 
@@ -54,6 +62,13 @@ class GameRulesTest {
         var game = state(onTrack, onTrack, onTrack, onTrack)
         val order = List(5) { game.current.also { game = game.roll(1).move(0) } }
         assertEquals(listOf(RED, BLUE, YELLOW, GREEN, RED), order)
+    }
+
+    @Test
+    fun `green is skipped with three players`() {
+        val onTrack = listOf(5, YARD, YARD, YARD)
+        val game = state(onTrack, onTrack, onTrack, current = YELLOW, players = 3).roll(1).move(0)
+        assertEquals(RED, game.current)
     }
 
     // Rolling
@@ -180,6 +195,16 @@ class GameRulesTest {
     }
 
     @Test
+    fun `red and yellow are opponents with more than two players`() {
+        // Yellow at 30 stands on field 10.
+        val yellow = listOf(30, YARD, YARD, YARD)
+        for (players in 3..4) {
+            val game = state(red = listOf(7, YARD, YARD, YARD), yellow = yellow, players = players).roll(3).move(0)
+            assertEquals(yard, game.piecesOf(YELLOW))
+        }
+    }
+
+    @Test
     fun `passing over pieces leaves them in place`() {
         val blue = listOf(0, YARD, YARD, YARD)
         val game = state(red = listOf(8, 9, YARD, YARD), blue = blue).roll(4).move(0)
@@ -244,11 +269,20 @@ class GameRulesTest {
     }
 
     @Test
+    fun `one color is enough to win with more than two players`() {
+        for (players in 3..4) {
+            val yellow = listOf(39, 41, 42, 43)
+            val game = state(yellow = yellow, current = YELLOW, players = players).roll(1).move(0)
+            assertEquals(Player.THREE, game.winner)
+        }
+    }
+
+    @Test
     fun `random games always finish and never stack pieces`() {
         repeat(100) { seed ->
             val random = Random(seed)
             val rules = GameRules(RandomDice(random))
-            var game = GameState()
+            var game = GameState(playerCount = 2 + seed % 3)
             var steps = 0
             while (game.winner == null && steps++ < 20_000) {
                 game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)

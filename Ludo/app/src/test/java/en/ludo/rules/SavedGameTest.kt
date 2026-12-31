@@ -10,24 +10,26 @@ class SavedGameTest {
 
     @Test
     fun `every state of a game survives saving`() {
-        val random = Random(3)
-        val rules = GameRules(RandomDice(random))
-        var game = GameState()
-        while (game.winner == null) {
-            assertEquals(game, SavedGame.decode(SavedGame.encode(game)))
-            game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)
+        for (playerCount in PLAYER_COUNTS) {
+            val random = Random(3)
+            val rules = GameRules(RandomDice(random))
+            var game = GameState(playerCount = playerCount)
+            while (game.winner == null) {
+                assertEquals(game, SavedGame.decode(SavedGame.encode(game)))
+                game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)
+            }
+            assertNull("A finished game is not playable", SavedGame.decode(SavedGame.encode(game)))
         }
-        assertNull("A finished game is not playable", SavedGame.decode(SavedGame.encode(game)))
     }
 
     @Test
     fun `damaged text is ignored`() {
-        val valid = "1;RED;4;true;0;5,-1,-1,-1,$yards"
+        val valid = "2;RED;4;true;0;2;5,-1,-1,-1,$yards"
         assertEquals(valid, SavedGame.encode(SavedGame.decode(valid)!!))
         listOf(
             "",
             "nonsense",
-            valid.replaceFirst("1;", "2;"),
+            valid.replaceFirst("2;", "1;"),
             valid.replace("RED", "PINK"),
             valid.replace(";4;", ";7;"),
             valid.replace(";4;", ";x;"),
@@ -35,8 +37,11 @@ class SavedGameTest {
             valid.replace(";5,", ";44,"),
             valid.replace(";5,", ";"),
             valid.replace(";5,", ";-1,"), // Waits for a move, but there is none.
-            "1;RED;0;false;3;5,-1,-1,-1,$yards",
-            "1;RED;0;false;0;40,41,42,43,$yards",
+            "2;RED;0;false;3;2;5,-1,-1,-1,$yards",
+            "2;RED;0;false;0;2;40,41,42,43,$yards",
+            valid.replace(";0;2;", ";0;5;"),
+            "2;GREEN;0;false;0;3;5,-1,-1,-1,$yards", // Green does not play in three.
+            "2;RED;0;false;0;3;5,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,7,-1,-1,-1",
         ).forEach { assertNull(it, SavedGame.decode(it)) }
     }
 }

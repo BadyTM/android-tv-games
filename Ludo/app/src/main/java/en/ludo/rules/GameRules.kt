@@ -70,21 +70,21 @@ class GameRules(private val dice: Dice) {
         else -> null
     }
 
-    /** True when a piece of the current player, in either color, stands on the target. */
+    /** True when a piece of the current player, in any of their colors, stands on the target. */
     private fun isBlocked(state: GameState, target: Int): Boolean {
         val color = state.current
         if (!isOnTrack(target)) return target in state.piecesOf(color)
 
         val field = trackField(color, target)
         return PlayerColor.entries.any { other ->
-            other.player == color.player &&
+            state.playerOf(other) == state.playerOf(color) &&
                 state.piecesOf(other).any { isOnTrack(it) && trackField(other, it) == field }
         }
     }
 
     private fun passTurn(state: GameState): GameState {
         var next = state.current.next
-        while (state.isFinished(next)) next = next.next
+        while (state.playerOf(next) == null || state.isFinished(next)) next = next.next
         return state.copy(current = next, awaitingMove = false, failedRolls = 0)
     }
 }

@@ -24,6 +24,7 @@ class MainActivity : Activity() {
             rules = GameRules(RandomDice()),
             savedGame = storage.loadGame(),
             isSoundOn = storage.loadSoundOn(),
+            playerCount = storage.loadPlayerCount(),
             onQuit = ::finish,
         )
         sounds = SoundPlayer(this)
@@ -41,7 +42,13 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        storage.save(session.gameToSave, session.isSoundOn)
+        storage.save(session.gameToSave, session.isSoundOn, session.playerCount)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Coming back from the TV home screen starts in the main menu, like a fresh start.
+        gameView.showMainMenu()
     }
 
     override fun onDestroy() {

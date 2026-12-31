@@ -4,6 +4,8 @@
 
     <string name="player_1">Player 1</string>
     <string name="player_2">Player 2</string>
+    <string name="player_3">Player 3</string>
+    <string name="player_4">Player 4</string>
     <string name="red">Red</string>
     <string name="blue">Blue</string>
     <string name="yellow">Yellow</string>
@@ -21,9 +23,13 @@
     <string name="paused">Paused</string>
     <string name="player_1_wins">Player 1 wins!</string>
     <string name="player_2_wins">Player 2 wins!</string>
+    <string name="player_3_wins">Player 3 wins!</string>
+    <string name="player_4_wins">Player 4 wins!</string>
     <string name="menu_continue">Continue</string>
     <string name="menu_new_game">New game</string>
+    <string name="menu_players">Players: %1$d</string>
     <string name="menu_sound_on">Sound: on</string>
     <string name="menu_sound_off">Sound: off</string>
+    <string name="menu_main">Main menu</string>
     <string name="menu_quit">Quit</string>
 </resources>

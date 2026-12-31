@@ -3,6 +3,7 @@ package en.ludo.ui
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
+import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Player
 import en.ludo.rules.PlayerColor
 import en.ludo.rules.YARD
@@ -10,7 +11,9 @@ import en.ludo.rules.YARD
 /** What the current player is asked to do. */
 enum class Prompt { ROLL, ROLL_AGAIN, TRY_AGAIN, CHOOSE_PIECE, NO_MOVE }
 
-enum class MenuItem { CONTINUE, NEW_GAME, SOUND, QUIT }
+enum class Menu { MAIN, PAUSE, END }
+
+enum class MenuItem { CONTINUE, NEW_GAME, PLAYERS, SOUND, MAIN_MENU, QUIT }
 
 /**
  * One sitting at the TV: turns remote control buttons into game actions and holds what
@@ -20,9 +23,14 @@ class GameSession(
     private val rules: GameRules,
     savedGame: GameState? = null,
     isSoundOn: Boolean = true,
+    playerCount: Int = PLAYER_COUNTS.first,
     private val onQuit: () -> Unit,
 ) {
     var isSoundOn = isSoundOn
+        private set
+
+    /** Used for the next new game. The running one keeps its own number. */
+    var playerCount = playerCount
         private set
 
     var state = GameState()
@@ -39,11 +47,15 @@ class GameSession(
 
     var winner: Player? = null
         private set
+
+    /** The open menu, or null during the game. */
+    var menu: Menu? = null
+        private set
     var menuItems: List<MenuItem> = emptyList()
         private set
     var selectedMenuIndex = 0
         private set
-    val isMenuOpen: Boolean get() = menuItems.isNotEmpty()
+    val isMenuOpen: Boolean get() = menu != null
 
     /** The value on the die, or null before the first roll of a turn. */
     val shownRoll: Int?
@@ -55,8 +67,11 @@ class GameSession(
     /** State after a turn that passed without a move. Waits until the players have seen the roll. */
     private var passedState: GameState? = null
 
-    /** The game to continue after a restart, or null when it is over. */
-    val gameToSave: GameState? get() = if (winner != null) null else passedState ?: state
+    private var isGameStarted = savedGame != null
+
+    /** The game to continue later, or null when there is none or it is over. */
+    val gameToSave: GameState?
+        get() = if (!isGameStarted || winner != null) null else passedState ?: state
 
     init {
         if (savedGame != null) {
@@ -67,6 +82,7 @@ class GameSession(
             }
             show(savedGame, prompt)
         }
+        openMenu(Menu.MAIN)
     }
 
     /** Returns what happened in the game, or null when only the screen changed. */
@@ -81,21 +97,26 @@ class GameSession(
         return null
     }
 
-    fun previousPiece() = selectPiece(-1)
+    /** Selects another piece, or changes the selected setting in a menu. */
+    fun left() = if (isMenuOpen) changeSetting(-1) else selectPiece(-1)
 
-    fun nextPiece() = selectPiece(1)
+    fun right() = if (isMenuOpen) changeSetting(1) else selectPiece(1)
 
     fun menuUp() = selectMenuItem(-1)
 
     fun menuDown() = selectMenuItem(1)
 
-    /** Opens and closes the pause menu. After the game there is nothing to go back to, so it quits. */
     fun back() {
-        when {
-            winner != null -> onQuit()
-            isMenuOpen -> closeMenu()
-            else -> openMenu(PAUSE_MENU)
+        when (menu) {
+            null -> openMenu(Menu.PAUSE)
+            Menu.PAUSE -> closeMenu()
+            Menu.END -> openMenu(Menu.MAIN)
+            Menu.MAIN -> onQuit()
         }
+    }
+
+    fun showMainMenu() {
+        if (menu != Menu.MAIN) openMenu(Menu.MAIN)
     }
 
     private fun roll(): GameEvent {
@@ -118,7 +139,7 @@ class GameSession(
         val moved = rules.move(before, move)
         show(moved, if (moved.current == color) Prompt.ROLL_AGAIN else Prompt.ROLL)
         winner = moved.winner
-        if (winner != null) openMenu(END_MENU)
+        if (winner != null) openMenu(Menu.END)
         return GameEvent.Moved(before, move, capturedPiece(before, moved), isWin = winner != null)
     }
 
@@ -144,11 +165,22 @@ class GameSession(
     }
 
     private fun selectPiece(step: Int) {
-        if (!isMenuOpen && moves.isNotEmpty()) selectedIndex = (selectedIndex + step).mod(moves.size)
+        if (moves.isNotEmpty()) selectedIndex = (selectedIndex + step).mod(moves.size)
     }
 
     private fun selectMenuItem(step: Int) {
         if (isMenuOpen) selectedMenuIndex = (selectedMenuIndex + step).mod(menuItems.size)
+    }
+
+    private fun changeSetting(step: Int) {
+        when (menuItems[selectedMenuIndex]) {
+            MenuItem.PLAYERS -> {
+                val offset = playerCount - PLAYER_COUNTS.first + step
+                playerCount = PLAYER_COUNTS.first + offset.mod(PLAYER_COUNTS.count())
+            }
+            MenuItem.SOUND -> isSoundOn = !isSoundOn
+            else -> Unit
+        }
     }
 
     private fun activate(item: MenuItem) {
@@ -157,24 +189,33 @@ class GameSession(
             MenuItem.NEW_GAME -> {
                 closeMenu()
                 winner = null
-                show(GameState(), Prompt.ROLL)
+                isGameStarted = true
+                show(GameState(playerCount = playerCount), Prompt.ROLL)
             }
-            MenuItem.SOUND -> isSoundOn = !isSoundOn
+            MenuItem.PLAYERS, MenuItem.SOUND -> changeSetting(1)
+            MenuItem.MAIN_MENU -> openMenu(Menu.MAIN)
             MenuItem.QUIT -> onQuit()
         }
     }
 
-    private fun openMenu(items: List<MenuItem>) {
-        menuItems = items
+    private fun openMenu(newMenu: Menu) {
+        menu = newMenu
+        menuItems = when (newMenu) {
+            Menu.MAIN -> if (gameToSave != null) listOf(MenuItem.CONTINUE) + MAIN_MENU else MAIN_MENU
+            Menu.PAUSE -> PAUSE_MENU
+            Menu.END -> END_MENU
+        }
         selectedMenuIndex = 0
     }
 
     private fun closeMenu() {
+        menu = null
         menuItems = emptyList()
     }
 
     private companion object {
-        val PAUSE_MENU = listOf(MenuItem.CONTINUE, MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
-        val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.QUIT)
+        val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.PLAYERS, MenuItem.SOUND, MenuItem.QUIT)
+        val PAUSE_MENU = listOf(MenuItem.CONTINUE, MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.MAIN_MENU)
+        val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.MAIN_MENU)
     }
 }

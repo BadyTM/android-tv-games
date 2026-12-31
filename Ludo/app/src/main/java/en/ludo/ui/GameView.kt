@@ -51,6 +51,7 @@ class GameView(
 
     private val titlePaint = textPaint(context.getColor(R.color.field), bold = true)
     private val textPaint = textPaint(context.getColor(R.color.field), bold = false)
+    private val darkSmallTextPaint = textPaint(context.getColor(R.color.line), bold = true)
     private val darkTextPaint = textPaint(context.getColor(R.color.line), bold = true)
 
     private val playerNames = listOf(
@@ -67,6 +68,8 @@ class GameView(
     private val continueText = context.getString(R.string.menu_continue)
     private val mainMenuText = context.getString(R.string.menu_main)
     private val quitText = context.getString(R.string.menu_quit)
+    /** Names of colors on the setup screen, by the ordinal of the first color. */
+    private val colorPairTexts = COLORS.map { "${colorNames[it.ordinal]}, ${colorNames[it.opposite.ordinal]}" }
     private val playersTexts = PLAYER_COUNTS.map { context.getString(R.string.menu_players, it) }
     private val soundOnText = context.getString(R.string.menu_sound_on)
     private val soundOffText = context.getString(R.string.menu_sound_off)
@@ -170,6 +173,7 @@ class GameView(
         lightLinePaint.strokeWidth = cellSize * 0.06f
         titlePaint.textSize = cellSize * 0.65f
         textPaint.textSize = cellSize * 0.5f
+        darkSmallTextPaint.textSize = cellSize * 0.5f
         darkTextPaint.textSize = cellSize * 0.6f
 
         trackPath.rewind()
@@ -224,12 +228,12 @@ class GameView(
             drawPanel(canvas, state, Player.ONE, margin)
             drawPanel(canvas, state, Player.TWO, rightPanel)
         } else {
-            // Every card is next to its color's corner of the board.
+            // Every card is next to its color's corner of the board. A color without a player has none.
             val middle = boardTop + boardSize / 2
             drawCard(canvas, state, PlayerColor.RED, margin, middle)
             drawCard(canvas, state, PlayerColor.BLUE, margin, boardTop)
             drawCard(canvas, state, PlayerColor.YELLOW, rightPanel, boardTop)
-            if (state.playerCount == 4) drawCard(canvas, state, PlayerColor.GREEN, rightPanel, middle)
+            drawCard(canvas, state, PlayerColor.GREEN, rightPanel, middle)
         }
         if (event == null && session.isMenuOpen) drawMenu(canvas)
     }
@@ -474,7 +478,7 @@ class GameView(
 
         val items = session.menuItems
         val center = width / 2f
-        val halfWidth = cellSize * 2.8f
+        val halfWidth = cellSize * if (session.menu == Menu.SETUP) 4.2f else 2.8f
         val itemHeight = cellSize * 1.2f
         val step = cellSize * 1.6f
         var top = (height - items.size * step) / 2 + cellSize * 0.4f
@@ -496,8 +500,13 @@ class GameView(
             canvas.drawRoundRect(center - half, top, center + half, top + itemHeight, corner, corner, background)
             val item = items[index]
             val baseline = top + itemHeight * 0.68f
-            canvas.drawText(menuText(item), center, baseline, if (isSelected) darkTextPaint else textPaint)
-            if (isSelected && (item == MenuItem.PLAYERS || item == MenuItem.SOUND)) {
+            val player = item.player
+            if (player == null) {
+                canvas.drawText(menuText(item), center, baseline, if (isSelected) darkTextPaint else textPaint)
+            } else {
+                drawColorItem(canvas, player, center, top + itemHeight / 2, isSelected)
+            }
+            if (isSelected && (player != null || item == MenuItem.PLAYERS || item == MenuItem.SOUND)) {
                 canvas.drawText("◀", center - half + cellSize * 0.6f, baseline, darkTextPaint)
                 canvas.drawText("▶", center + half - cellSize * 0.6f, baseline, darkTextPaint)
             }
@@ -505,9 +514,25 @@ class GameView(
         }
     }
 
+    /** Player name, pieces and names of the colors, so that it does not depend on colors alone. */
+    private fun drawColorItem(canvas: Canvas, player: Player, center: Float, y: Float, isSelected: Boolean) {
+        val paint = if (isSelected) darkSmallTextPaint else textPaint
+        val baseline = y + cellSize * 0.18f
+        val colors = session.chosenColors[player.ordinal]
+        canvas.drawText(playerNames[player.ordinal], center - cellSize * 2.3f, baseline, paint)
+        for (index in colors.indices) {
+            val x = center + cellSize * (-0.5f + index * 0.85f)
+            canvas.drawCircle(x, y, cellSize * 0.42f, fieldPaint)
+            drawPawn(canvas, x, y, 1f, colorPaints[colors[index].ordinal])
+        }
+        val names = if (colors.size == 2) colorPairTexts else colorNames
+        canvas.drawText(names[colors[0].ordinal], center + cellSize * 2.25f, baseline, paint)
+    }
+
     private fun menuText(item: MenuItem): String = when (item) {
         MenuItem.CONTINUE -> continueText
         MenuItem.NEW_GAME -> newGameText
+        MenuItem.COLOR_1, MenuItem.COLOR_2, MenuItem.COLOR_3, MenuItem.COLOR_4 -> "" // Drawn by drawColorItem.
         MenuItem.PLAYERS -> playersTexts[session.playerCount - PLAYER_COUNTS.first]
         MenuItem.PLAY -> playText
         MenuItem.SOUND -> if (session.isSoundOn) soundOnText else soundOffText

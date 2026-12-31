@@ -25,7 +25,7 @@ const val LAST_HOME = FIRST_HOME + PIECES_PER_COLOR - 1
  * @property lastRoll the last rolled value, kept after the turn passes so it can be shown
  * @property awaitingMove true when [lastRoll] must be used for a move, false when it is time to roll
  * @property failedRolls rolls already spent in this turn trying to get a 6
- * @property playerCount two players have two colors each, more players have one
+ * @property owners who plays each color, by color ordinal, or null when the color does not play
  */
 data class GameState(
     val pieces: List<List<Int>> = List(COLOR_COUNT) { List(PIECES_PER_COLOR) { YARD } },
@@ -33,25 +33,40 @@ data class GameState(
     val lastRoll: Int? = null,
     val awaitingMove: Boolean = false,
     val failedRolls: Int = 0,
-    val playerCount: Int = 2,
+    val owners: List<Player?> = ownersOf(listOf(PlayerColor.RED, PlayerColor.BLUE)),
 ) {
+    val playerCount: Int = owners.filterNotNull().distinct().size
+
     val winner: Player?
         get() = Player.entries.take(playerCount).firstOrNull { player ->
             PlayerColor.entries.all { playerOf(it) != player || isFinished(it) }
         }
 
     /** The player who owns [color], or null when the color does not play. */
-    fun playerOf(color: PlayerColor): Player? = when {
-        playerCount == 2 -> Player.entries[color.ordinal % 2]
-        color.ordinal < playerCount -> Player.entries[color.ordinal]
-        else -> null
-    }
+    fun playerOf(color: PlayerColor): Player? = owners[color.ordinal]
 
     fun piecesOf(color: PlayerColor): List<Int> = pieces[color.ordinal]
 
     fun isFinished(color: PlayerColor): Boolean = piecesOf(color).all { it >= FIRST_HOME }
 
     fun hasPieceOnTrack(color: PlayerColor): Boolean = piecesOf(color).any(::isOnTrack)
+}
+
+/** A new game for as many players as there are [colors], in player order. Player 1 starts. */
+fun newGame(colors: List<PlayerColor>): GameState {
+    val owners = ownersOf(colors)
+    return GameState(current = PlayerColor.entries.first { owners[it.ordinal] == Player.ONE }, owners = owners)
+}
+
+/** Two players also get the color opposite to theirs, more players have one color each. */
+private fun ownersOf(colors: List<PlayerColor>): List<Player?> {
+    require(colors.size in PLAYER_COUNTS) { "Wrong number of players: ${colors.size}" }
+    val owners = PlayerColor.entries.map { color ->
+        val index = colors.indexOfFirst { it == color || colors.size == 2 && it.opposite == color }
+        Player.entries.getOrNull(index)
+    }
+    require(owners.filterNotNull().distinct().size == colors.size) { "Players share a color: $colors" }
+    return owners
 }
 
 fun isOnTrack(position: Int): Boolean = position in 0 until TRACK_SIZE

@@ -24,7 +24,8 @@ class GameRulesTest {
         green: List<Int> = yard,
         current: PlayerColor = RED,
         players: Int = 2,
-    ) = GameState(listOf(red, blue, yellow, green), current, playerCount = players)
+    ) = newGame(PlayerColor.entries.take(players))
+        .copy(pieces = listOf(red, blue, yellow, green), current = current)
 
     private fun GameState.roll(value: Int) = GameRules { value }.roll(this)
     private fun GameState.targets() = GameRules { 1 }.legalMoves(this).map { it.to }
@@ -49,6 +50,34 @@ class GameRulesTest {
         assertEquals(listOf(Player.ONE, Player.TWO, Player.ONE, Player.TWO), owners(2))
         assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, null), owners(3))
         assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, Player.FOUR), owners(4))
+    }
+
+    @Test
+    fun `players can choose their colors`() {
+        val two = newGame(listOf(GREEN, YELLOW))
+        assertEquals(listOf(Player.TWO, Player.ONE, Player.TWO, Player.ONE), PlayerColor.entries.map(two::playerOf))
+        assertEquals(BLUE, two.current)
+
+        val three = newGame(listOf(GREEN, RED, BLUE))
+        assertEquals(listOf(Player.TWO, Player.THREE, null, Player.ONE), PlayerColor.entries.map(three::playerOf))
+        assertEquals(GREEN, three.current)
+        assertEquals(3, three.playerCount)
+    }
+
+    @Test
+    fun `players cannot share a color`() {
+        assertThrows(IllegalArgumentException::class.java) { newGame(listOf(RED, YELLOW)) }
+        assertThrows(IllegalArgumentException::class.java) { newGame(listOf(RED, BLUE, RED)) }
+        assertThrows(IllegalArgumentException::class.java) { newGame(listOf(RED)) }
+    }
+
+    @Test
+    fun `a color without a player is skipped wherever it is`() {
+        val onTrack = listOf(5, YARD, YARD, YARD)
+        val game = newGame(listOf(GREEN, RED, YELLOW)).copy(pieces = listOf(onTrack, yard, onTrack, onTrack))
+        val afterGreen = game.roll(1).move(0)
+        assertEquals(RED, afterGreen.current)
+        assertEquals(YELLOW, afterGreen.roll(1).move(0).current)
     }
 
     @Test
@@ -282,7 +311,7 @@ class GameRulesTest {
         repeat(100) { seed ->
             val random = Random(seed)
             val rules = GameRules(RandomDice(random))
-            var game = GameState(playerCount = 2 + seed % 3)
+            var game = if (seed % 3 == 0) GameState() else newGame(PlayerColor.entries.shuffled(random).take(2 + seed % 3))
             var steps = 0
             while (game.winner == null && steps++ < 20_000) {
                 game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)

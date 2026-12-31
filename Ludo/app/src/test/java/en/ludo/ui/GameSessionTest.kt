@@ -2,9 +2,14 @@ package en.ludo.ui
 
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
+import en.ludo.rules.Player
+import en.ludo.rules.PlayerColor
 import en.ludo.rules.PlayerColor.BLUE
+import en.ludo.rules.PlayerColor.GREEN
 import en.ludo.rules.PlayerColor.RED
+import en.ludo.rules.PlayerColor.YELLOW
 import en.ludo.rules.RandomDice
+import en.ludo.rules.newGame
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,11 +152,63 @@ class GameSessionTest {
         session.left()
         session.left()
         assertEquals(4, session.playerCount)
-        session.ok() // Confirms the number and moves to Play.
+        session.pressOk(5) // Confirms the number and four colors.
         assertEquals(MenuItem.PLAY, session.menuItems[session.selectedMenuIndex])
         session.ok()
         assertNull(session.menu)
         assertEquals(4, session.state.playerCount)
+    }
+
+    private fun GameSession.select(item: MenuItem) {
+        while (menuItems[selectedMenuIndex] != item) menuDown()
+    }
+
+    @Test
+    fun `taking a color swaps it with its owner`() {
+        val session = GameSession(GameRules { 1 }, playerCount = 3, onQuit = {})
+        session.choose(MenuItem.NEW_GAME)
+        assertEquals(listOf(listOf(RED), listOf(BLUE), listOf(YELLOW)), session.chosenColors)
+
+        session.select(MenuItem.COLOR_1)
+        session.right()
+        assertEquals(listOf(listOf(BLUE), listOf(RED), listOf(YELLOW)), session.chosenColors)
+
+        session.select(MenuItem.COLOR_3)
+        session.right() // Green is free, so nobody else changes.
+        assertEquals(listOf(listOf(BLUE), listOf(RED), listOf(GREEN)), session.chosenColors)
+
+        session.choose(MenuItem.PLAY)
+        assertEquals(BLUE, session.state.current)
+        assertEquals(listOf(Player.TWO, Player.ONE, null, Player.THREE), session.state.owners)
+        assertEquals(listOf(BLUE, RED, GREEN, YELLOW), session.colorOrder)
+    }
+
+    @Test
+    fun `two players swap their pairs of colors`() {
+        val session = GameSession(GameRules { 1 }, onQuit = {})
+        session.choose(MenuItem.NEW_GAME)
+        assertEquals(listOf(listOf(RED, YELLOW), listOf(BLUE, GREEN)), session.chosenColors)
+        for (item in listOf(MenuItem.COLOR_1, MenuItem.COLOR_2)) {
+            session.select(item)
+            session.left()
+            assertEquals(listOf(listOf(BLUE, GREEN), listOf(RED, YELLOW)), session.chosenColors)
+            session.left()
+            assertEquals(listOf(listOf(RED, YELLOW), listOf(BLUE, GREEN)), session.chosenColors)
+        }
+        session.right()
+        session.choose(MenuItem.PLAY)
+        assertEquals(BLUE, session.state.current)
+    }
+
+    @Test
+    fun `setup offers a color for every player`() {
+        val session = GameSession(GameRules { 1 }, onQuit = {})
+        session.choose(MenuItem.NEW_GAME)
+        assertEquals(listOf(MenuItem.PLAYERS, MenuItem.COLOR_1, MenuItem.COLOR_2, MenuItem.PLAY), session.menuItems)
+        session.left()
+        assertEquals(6, session.menuItems.size)
+        assertEquals(MenuItem.PLAYERS, session.menuItems[session.selectedMenuIndex])
+        assertEquals(PlayerColor.entries.map { listOf(it) }, session.chosenColors)
     }
 
     @Test
@@ -254,7 +311,7 @@ class GameSessionTest {
 
             session.startNewGame()
             assertNull(session.winner)
-            assertEquals(GameState(playerCount = 2 + seed % 3), session.state)
+            assertEquals(newGame(PlayerColor.entries.take(2 + seed % 3)), session.state)
         }
         assertEquals(0, quits)
     }

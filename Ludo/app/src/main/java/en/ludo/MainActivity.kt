@@ -25,6 +25,7 @@ class MainActivity : Activity() {
             savedGame = storage.loadGame(),
             isSoundOn = storage.loadSoundOn(),
             playerCount = storage.loadPlayerCount(),
+            colorOrder = storage.loadColors(),
             onQuit = ::finish,
         )
         sounds = SoundPlayer(this)
@@ -42,7 +43,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        storage.save(session.gameToSave, session.isSoundOn, session.playerCount)
+        storage.save(session.gameToSave, session.isSoundOn, session.playerCount, session.colorOrder)
     }
 
     override fun onStop() {

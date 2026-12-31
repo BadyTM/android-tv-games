@@ -20,7 +20,7 @@ Sources in `app/src/main/java/en/ludo/`:
 - `ui/`: `GameSession` (what each button does, menus, no `android.*` imports),
   `GameAnimation` (timing, which sound when, also pure Kotlin), `GameView`
   (drawing, key input), `SoundPlayer`, board geometry.
-- `GameStorage`: unfinished game, sound and player count in `SharedPreferences`.
+- `GameStorage`: unfinished game, sound, player count and colors in `SharedPreferences`.
 - `res/raw/`: original sounds synthesized for this game, no third-party audio.
 - `MainActivity`: only hosts the view and handles the lifecycle.
 

@@ -1,8 +1,12 @@
 package en.ludo.ui
 
+import en.ludo.rules.FIRST_HOME
 import en.ludo.rules.PIECES_PER_COLOR
 import en.ludo.rules.PlayerColor
 import en.ludo.rules.TRACK_SIZE
+import en.ludo.rules.YARD
+import en.ludo.rules.isOnTrack
+import en.ludo.rules.trackField
 
 /** A cell of the 11x11 board grid, counted from the top left corner. */
 data class Cell(val column: Int, val row: Int) {
@@ -36,6 +40,13 @@ object BoardGeometry {
     fun home(color: PlayerColor): List<Cell> = homes[color.ordinal]
 
     fun yard(color: PlayerColor): List<Cell> = yards[color.ordinal]
+
+    /** Cell of piece number [piece] of [color] at a [position] used by the rules. */
+    fun cellOf(color: PlayerColor, piece: Int, position: Int): Cell = when {
+        position == YARD -> yard(color)[piece]
+        isOnTrack(position) -> track[trackField(color, position)]
+        else -> home(color)[position - FIRST_HOME]
+    }
 
     private fun List<Cell>.turnedFor(color: PlayerColor): List<Cell> = map { cell ->
         var result = cell

@@ -1,3 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ludo</string>
+
+    <string name="player_1">Player 1</string>
+    <string name="player_2">Player 2</string>
+    <string name="red">Red</string>
+    <string name="blue">Blue</string>
+    <string name="yellow">Yellow</string>
+    <string name="green">Green</string>
+
+    <string name="prompt_roll">Your turn</string>
+    <string name="prompt_roll_again">Roll again</string>
+    <string name="prompt_try_again">Try for a 6</string>
+    <string name="prompt_choose_piece">Pick a piece</string>
+    <string name="prompt_no_move">No move</string>
+    <string name="hint_roll">OK to roll</string>
+    <string name="hint_choose_piece">◀ ▶ then OK</string>
+    <string name="hint_no_move">OK to pass</string>
+
+    <string name="paused">Paused</string>
+    <string name="player_1_wins">Player 1 wins!</string>
+    <string name="player_2_wins">Player 2 wins!</string>
+    <string name="menu_continue">Continue</string>
+    <string name="menu_new_game">New game</string>
+    <string name="menu_quit">Quit</string>
 </resources>

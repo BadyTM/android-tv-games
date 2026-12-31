@@ -35,11 +35,12 @@ Defaults to start with. Change them here first, then in code and tests.
 ## Controls
 - OK: roll the die, confirm the selected piece.
 - Left / Right: switch between pieces that can move.
-- Back: pause menu (continue, new game, quit).
+- Up / Down: move in a menu.
+- Back: pause menu (continue, new game, quit). On the win screen it quits.
 
 ## Phases
 
-### Phase 1: foundation (current)
+### Phase 1: foundation
 - [x] Git repo in the parent folder (if missing), first commit of the clean template
 - [x] Manifest set up for TV, with a simple original banner
 - [x] `MainActivity` and `GameView` drawing the empty board
@@ -49,10 +50,10 @@ Defaults to start with. Change them here first, then in code and tests.
 
 **Check:** the app starts in the TV emulator and shows the whole board.
 
-### Phase 2: playable
-- [ ] Pieces, die, current player and selected piece are drawn
-- [ ] Full game playable with the remote, from first roll to win screen
-- [ ] Pause menu
+### Phase 2: playable (current)
+- [x] Pieces, die, current player and selected piece are drawn
+- [x] Full game playable with the remote, from first roll to win screen
+- [x] Pause menu
 
 **Check:** one full game can be finished with the remote only.
 

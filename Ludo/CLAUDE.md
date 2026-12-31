@@ -17,7 +17,8 @@ Rules of the game and phases are in `GAME_PLAN.md`.
 Sources in `app/src/main/java/en/ludo/`:
 - `rules/`: game state, legal moves, applying moves. Pure Kotlin, no
   `android.*` imports. State is immutable, dice are injected.
-- `ui/`: `GameView` (drawing, key input), board geometry.
+- `ui/`: `GameSession` (what each button does, menus, no `android.*` imports),
+  `GameView` (drawing, key input), board geometry.
 - `MainActivity`: only hosts the view and handles the lifecycle.
 
 The UI never decides rules. It asks `rules/` for legal moves and draws the

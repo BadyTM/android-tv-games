@@ -4,6 +4,8 @@
     <color name="board">#FFF0DFBE</color>
     <color name="field">#FFFFFBF2</color>
     <color name="line">#FF4A3B2A</color>
+    <color name="panel">#FF24473F</color>
+    <color name="dim">#D90B1A17</color>
     <color name="player_red">#FFD13B34</color>
     <color name="player_blue">#FF2B6CC4</color>
     <color name="player_yellow">#FFF2B705</color>

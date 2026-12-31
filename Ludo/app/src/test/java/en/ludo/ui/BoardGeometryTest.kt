@@ -1,6 +1,8 @@
 package en.ludo.ui
 
+import en.ludo.rules.LAST_HOME
 import en.ludo.rules.PlayerColor
+import en.ludo.rules.YARD
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +31,17 @@ class BoardGeometryTest {
         for (color in PlayerColor.entries) {
             val lastField = track[(color.startField + track.size - 1) % track.size]
             (listOf(lastField) + BoardGeometry.home(color)).zipWithNext(::assertNeighbors)
+        }
+    }
+
+    @Test
+    fun `piece walks from its start field to the last home field`() {
+        for (color in PlayerColor.entries) {
+            val path = (0..LAST_HOME).map { BoardGeometry.cellOf(color, piece = 0, position = it) }
+            assertEquals(track[color.startField], path.first())
+            assertEquals(BoardGeometry.home(color).last(), path.last())
+            path.zipWithNext(::assertNeighbors)
+            assertEquals(BoardGeometry.yard(color)[2], BoardGeometry.cellOf(color, piece = 2, position = YARD))
         }
     }
 

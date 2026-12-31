@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 160x90 dp is the 320x180 px TV banner at xhdpi. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="@color/background"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- The word "Ludo" -->
+    <path
+        android:pathData="M58,32V98H92 M112,56V80A18,18 0 0,0 148,80V56 M148,80V98 M204,30V98 M204,77A20,20 0 1,1 164,77A20,20 0 1,1 204,77 M262,77A20,20 0 1,1 222,77A20,20 0 1,1 262,77"
+        android:strokeWidth="11"
+        android:strokeColor="@color/field"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- One field per color -->
+    <path
+        android:fillColor="@color/player_red"
+        android:pathData="M85,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
+    <path
+        android:fillColor="@color/player_blue"
+        android:pathData="M126,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
+    <path
+        android:fillColor="@color/player_yellow"
+        android:pathData="M167,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
+    <path
+        android:fillColor="@color/player_green"
+        android:pathData="M208,138a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" />
+</vector>

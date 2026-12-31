@@ -16,8 +16,10 @@ Defaults to start with. Change them here first, then in code and tests.
 - One six-sided die. A 6 gives another roll after the move.
 - With no piece on the track and no legal move at home, up to 3 rolls to get
   a 6.
+  A roll that can move a piece at home must be used and ends the tries.
 - A 6 can bring a piece onto its start field. It is not mandatory if another
   move is legal.
+- A 6 that cannot be used passes the turn, with no extra roll.
 - If any move is legal, one must be made. Otherwise the turn passes.
 
 **Landing**
@@ -38,12 +40,12 @@ Defaults to start with. Change them here first, then in code and tests.
 ## Phases
 
 ### Phase 1: foundation (current)
-- [ ] Git repo in the parent folder (if missing), first commit of the clean template
-- [ ] Manifest set up for TV, with a simple original banner
-- [ ] `MainActivity` and `GameView` drawing the empty board
-- [ ] All rules above in `rules/`, covered by unit tests
-- [ ] Unused template dependencies and example tests removed
-- [ ] Tests and debug build pass
+- [x] Git repo in the parent folder (if missing), first commit of the clean template
+- [x] Manifest set up for TV, with a simple original banner
+- [x] `MainActivity` and `GameView` drawing the empty board
+- [x] All rules above in `rules/`, covered by unit tests
+- [x] Unused template dependencies and example tests removed
+- [x] Tests and debug build pass
 
 **Check:** the app starts in the TV emulator and shows the whole board.
 

@@ -95,7 +95,7 @@ Trial version:
 Full version:
 - [x] Every phone picks its player, others only watch whose turn it is
 - [x] QR code instead of typing the address
-- [ ] Tried with more real phones
+- [x] Tried with more real phones
 
 Known limit: Android 17 TVs need the local network
 permission. The stick has Android 14.

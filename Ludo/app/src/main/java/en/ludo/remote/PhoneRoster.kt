@@ -1,5 +1,7 @@
 package en.ludo.remote
 
+import en.ludo.rules.PLAYER_COUNTS
+
 /**
  * Which phone plays for which player. A phone is known by a random id that it keeps, so it stays
  * the same player after its screen was locked or the page reloaded. When it has been away for a
@@ -47,7 +49,7 @@ class PhoneRoster(private val now: () -> Long = System::currentTimeMillis) {
 
         /** One phone shared by all players who do not have their own. */
         const val REST = 9
-        val PLAYERS = 1..4
+        val PLAYERS = 1..PLAYER_COUNTS.last
 
         /** Longer than one waiting request of the page. */
         const val AWAY_TIME = 25_000L

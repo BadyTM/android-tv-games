@@ -9,7 +9,7 @@ rooted in this folder. Never run `git init` inside a game folder.
 ## Projects
 | Folder | What it is | Status |
 |---|---|---|
-| `Ludo` | Ludo-style board game ("Člověče, nezlob se") for 2 to 4 players | Phase 4 |
+| `Ludo` | Ludo-style board game ("Člověče, nezlob se") for 2 to 6 players | Phase 6 |
 
 Read the project's own `CLAUDE.md` and `GAME_PLAN.md` before working in it.
 Work only in the project the task is about.

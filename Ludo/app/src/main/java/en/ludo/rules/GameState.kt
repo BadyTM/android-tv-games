@@ -1,21 +1,14 @@
 package en.ludo.rules
 
-const val TRACK_SIZE = 40
-const val SEAT_COUNT = 4
 const val PIECES_PER_SEAT = 4
 const val DIE_MAX = 6
-val PLAYER_COUNTS = 2..SEAT_COUNT
+val PLAYER_COUNTS = 2..6
 
 /** Rolls a seat gets to throw a 6 when it has nothing to move. */
 const val MAX_TRIES = 3
 
-/*
- * A piece's position is the number of steps it has made from its seat's start field:
- * YARD, then 0..39 on the track, then 40..43 in the home fields.
- */
+/** Position of a piece that is not in the game yet. For the others see [Board]. */
 const val YARD = -1
-const val FIRST_HOME = TRACK_SIZE
-const val LAST_HOME = FIRST_HOME + PIECES_PER_SEAT - 1
 
 /**
  * Immutable state of one game.
@@ -28,25 +21,39 @@ const val LAST_HOME = FIRST_HOME + PIECES_PER_SEAT - 1
  * @property playerCount every player has one seat, see [playerOf]
  */
 data class GameState(
-    val pieces: List<List<Int>> = List(SEAT_COUNT) { List(PIECES_PER_SEAT) { YARD } },
+    val pieces: List<List<Int>> = emptyPieces(Board.of(2)),
     val current: Seat = Seat.A,
     val lastRoll: Int? = null,
     val awaitingMove: Boolean = false,
     val failedRolls: Int = 0,
     val playerCount: Int = 2,
 ) {
+    /** Given by the number of players, the same object every time. */
+    val board: Board get() = Board.of(playerCount)
+
+    init {
+        require(pieces.size == board.seatCount) { "${pieces.size} seats for $playerCount players" }
+    }
+
     val winner: Player?
-        get() = Seat.entries.firstOrNull(::isFinished)?.let(::playerOf)
+        get() = board.seats.firstOrNull(::isFinished)?.let(::playerOf)
 
     /** The player who owns [seat], or null when the seat does not play. */
     fun playerOf(seat: Seat): Player? = playerOf(seat, playerCount)
 
     fun piecesOf(seat: Seat): List<Int> = pieces[seat.ordinal]
 
-    fun isFinished(seat: Seat): Boolean = piecesOf(seat).all { it >= FIRST_HOME }
+    fun isFinished(seat: Seat): Boolean = piecesOf(seat).all { it >= board.firstHome }
 
-    fun hasPieceOnTrack(seat: Seat): Boolean = piecesOf(seat).any(::isOnTrack)
+    fun hasPieceOnTrack(seat: Seat): Boolean = piecesOf(seat).any(board::isOnTrack)
+
+    companion object {
+        fun newGame(playerCount: Int) =
+            GameState(pieces = emptyPieces(Board.of(playerCount)), playerCount = playerCount)
+    }
 }
+
+private fun emptyPieces(board: Board) = List(board.seatCount) { List(PIECES_PER_SEAT) { YARD } }
 
 /** Two players sit opposite each other, more players fill the seats in order. */
 fun playerOf(seat: Seat, playerCount: Int): Player? {
@@ -55,11 +62,3 @@ fun playerOf(seat: Seat, playerCount: Int): Player? {
 }
 
 private val OPPOSITE_SEATS = listOf(Seat.A, Seat.C)
-
-fun isOnTrack(position: Int): Boolean = position in 0 until TRACK_SIZE
-
-/** Shared track index of a piece of [seat] that is on the track at [position]. */
-fun trackField(seat: Seat, position: Int): Int {
-    require(isOnTrack(position)) { "Position $position is not on the track" }
-    return (seat.startField + position) % TRACK_SIZE
-}

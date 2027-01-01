@@ -1,6 +1,6 @@
 # Ludo: game plan
 
-**Goal:** a board game for two to four people on the couch, passing one remote.
+**Goal:** a board game for two to six people on the couch, passing one remote.
 Personal use only.
 **Name:** Ludo.
 
@@ -8,8 +8,9 @@ Personal use only.
 Defaults to start with. Change them here first, then in code and tests.
 
 **Setup**
-- Track of 40 fields and four seats around it. Every seat has a color, 4 pieces
-  and 4 home fields.
+- Up to 4 players: a cross with a track of 40 fields and four seats around it.
+  5 players: a star with 50 fields and five seats. 6 players: 60 fields, six seats.
+- Every seat has a color, 4 pieces and 4 home fields. The start fields are 10 apart.
 - Every player has one seat. 2 players sit opposite each other, 3 players leave
   the last seat empty. Fields of empty seats are grey.
 - Players can have names of up to 12 characters. Without one they are Player 1 and so on.
@@ -102,9 +103,9 @@ Full version:
 Known limit: Android 17 TVs need the local network
 permission. The stick has Android 14.
 
-### Phase 6: names and more players (current)
+### Phase 6: names and more players
 - [x] Names of the players, typed on the TV or on the phones
-- [ ] Boards for more than 4 players
+- [x] Boards for 5 and 6 players
 
 ## Not doing
 Online play, accounts, AI opponents, store release.

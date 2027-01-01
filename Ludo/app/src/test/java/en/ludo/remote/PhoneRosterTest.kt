@@ -18,7 +18,7 @@ class PhoneRosterTest {
         assertTrue(roster.join("anna", 2))
         assertTrue(roster.join("ben", 1))
         assertEquals(2, roster.choiceOf("anna"))
-        assertFalse(roster.join("ben", 5))
+        assertFalse(roster.join("ben", 7))
         assertEquals(1, roster.choiceOf("ben"))
         assertTrue(roster.join("ben", PhoneRoster.NOBODY))
         assertEquals(PhoneRoster.NOBODY, roster.choiceOf("ben"))

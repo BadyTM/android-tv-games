@@ -32,8 +32,9 @@ class GameRules(private val dice: Dice) {
         if (!state.awaitingMove || roll == null || state.winner != null) return emptyList()
 
         val positions = state.piecesOf(state.current)
+        val lastHome = state.board.lastHome
         return positions.mapIndexedNotNull { piece, from ->
-            targetOf(from, roll)
+            targetOf(from, roll, lastHome)
                 ?.takeUnless { it in positions } // Own pieces block the field.
                 ?.let { Move(piece, from, it) }
         }
@@ -43,13 +44,14 @@ class GameRules(private val dice: Dice) {
         require(move in legalMoves(state)) { "Illegal move $move" }
 
         val seat = state.current
-        val field = if (isOnTrack(move.to)) trackField(seat, move.to) else null
-        val pieces = Seat.entries.map { other ->
+        val board = state.board
+        val field = if (board.isOnTrack(move.to)) board.trackField(seat, move.to) else null
+        val pieces = board.seats.map { other ->
             state.piecesOf(other).mapIndexed { piece, position ->
                 when {
                     other == seat && piece == move.piece -> move.to
                     // Own pieces block the field, so whoever stands there is an opponent.
-                    field != null && isOnTrack(position) && trackField(other, position) == field -> YARD
+                    field != null && board.isOnTrack(position) && board.trackField(other, position) == field -> YARD
                     else -> position
                 }
             }
@@ -63,15 +65,15 @@ class GameRules(private val dice: Dice) {
         }
     }
 
-    private fun targetOf(from: Int, roll: Int): Int? = when {
+    private fun targetOf(from: Int, roll: Int, lastHome: Int): Int? = when {
         from == YARD -> if (roll == DIE_MAX) 0 else null
-        from + roll <= LAST_HOME -> from + roll
+        from + roll <= lastHome -> from + roll
         else -> null
     }
 
     private fun passTurn(state: GameState): GameState {
-        var next = state.current.next
-        while (state.playerOf(next) == null) next = next.next
+        var next = state.board.next(state.current)
+        while (state.playerOf(next) == null) next = state.board.next(next)
         return state.copy(current = next, awaitingMove = false, failedRolls = 0)
     }
 }

@@ -149,14 +149,14 @@ class GameSessionTest {
         val session = GameSession(GameRules { 1 }, onQuit = {})
         session.choose(MenuItem.NEW_GAME)
         assertEquals(Menu.SETUP, session.menu)
-        val counts = List(4) { session.playerCount.also { session.right() } }
-        assertEquals(listOf(2, 3, 4, 2), counts)
+        val counts = List(6) { session.playerCount.also { session.right() } }
+        assertEquals(listOf(2, 3, 4, 5, 6, 2), counts)
         session.left()
         session.left()
-        assertEquals(4, session.playerCount)
+        assertEquals(6, session.playerCount)
         session.choose(MenuItem.PLAY)
         assertNull(session.menu)
-        assertEquals(4, session.state.playerCount)
+        assertEquals(GameState.newGame(6), session.state)
     }
 
     @Test
@@ -169,7 +169,8 @@ class GameSessionTest {
             listOf(PieceColor.RED, PieceColor.ORANGE, PieceColor.TEAL, PieceColor.PURPLE, PieceColor.PINK, PieceColor.BLACK),
             seen,
         )
-        assertEquals(PieceColor.DEFAULTS, session.chosenColors)
+        assertEquals(PieceColor.DEFAULTS.take(4), session.chosenColors.take(4))
+        assertEquals(6, session.chosenColors.distinct().size)
         session.left()
         assertEquals(PieceColor.BLACK, session.chosenColors[0])
     }
@@ -182,8 +183,17 @@ class GameSessionTest {
         session.right()
         assertEquals(
             listOf(PieceColor.RED, PieceColor.BLUE, PieceColor.GREEN, PieceColor.YELLOW),
-            session.chosenColors,
+            session.chosenColors.take(4),
         )
+    }
+
+    @Test
+    fun `saved colors of four seats get two more`() {
+        fun decode(text: String) = PieceColor.decode(text.split(",")).joinToString(",")
+        assertEquals("PURPLE,BLACK,ORANGE,TEAL,RED,BLUE", decode("PURPLE,BLACK,ORANGE,TEAL"))
+        assertEquals("PINK,BLACK,ORANGE,TEAL,GREEN,RED", decode("PINK,BLACK,ORANGE,TEAL,GREEN,RED"))
+        val defaults = PieceColor.DEFAULTS.joinToString(",")
+        for (text in listOf("", "RED,RED,BLUE,GREEN", "RED,SILVER,BLUE,GREEN")) assertEquals(defaults, decode(text))
     }
 
     @Test
@@ -196,6 +206,8 @@ class GameSessionTest {
         assertEquals("ABC", seats())
         session.right()
         assertEquals("ABCD", seats())
+        repeat(2) { session.right() }
+        assertEquals("ABCDEF", seats())
         assertEquals(MenuItem.PLAYERS, session.selectedMenuItem)
         assertEquals(MenuItem.PLAY, session.menuItems.last())
     }
@@ -253,7 +265,7 @@ class GameSessionTest {
         session.choose(MenuItem.COLOR_C)
         assertEquals("The second of two players sits opposite", listOf(Player.TWO), asked)
         session.finishEditingName(Player.TWO, "  Eva\n Nov\u00e1 ")
-        assertEquals(listOf("", "Eva Nov\u00e1", "", ""), session.names)
+        assertEquals(listOf("", "Eva Nov\u00e1", "", "", "", ""), session.names)
         assertEquals(MenuItem.PLAY, session.selectedMenuItem)
         session.ok()
         assertEquals("Eva Nov\u00e1", session.names[1])
@@ -332,7 +344,7 @@ class GameSessionTest {
             val random = Random(seed)
             val session = GameSession(GameRules(RandomDice(random)), onQuit = { quits++ })
             session.choose(MenuItem.NEW_GAME)
-            repeat(seed % 3) { session.right() }
+            repeat(seed % 5) { session.right() }
             session.choose(MenuItem.PLAY)
             var presses = 0
             while (session.winner == null && presses++ < 50_000) {
@@ -343,7 +355,7 @@ class GameSessionTest {
             assertEquals(session.state.winner, session.winner)
             assertNull(session.gameToSave)
             assertEquals(Menu.END, session.menu)
-            assertEquals(2 + seed % 3, session.state.playerCount)
+            assertEquals(2 + seed % 5, session.state.playerCount)
 
             session.back()
             assertEquals(Menu.MAIN, session.menu)
@@ -351,7 +363,7 @@ class GameSessionTest {
 
             session.startNewGame()
             assertNull(session.winner)
-            assertEquals(GameState(playerCount = 2 + seed % 3), session.state)
+            assertEquals(GameState.newGame(2 + seed % 5), session.state)
         }
         assertEquals(0, quits)
     }

@@ -19,8 +19,9 @@ object SavedGame {
         val parts = text.split(";")
         if (parts.size != 7 || parts[0] != VERSION) return null
 
+        val playerCount = parts[5].toIntOrNull()?.takeIf { it in PLAYER_COUNTS } ?: return null
         val positions = parts[6].split(",").map { it.toIntOrNull() ?: return null }
-        if (positions.size != SEAT_COUNT * PIECES_PER_SEAT) return null
+        if (positions.size != Board.of(playerCount).seatCount * PIECES_PER_SEAT) return null
 
         val state = GameState(
             pieces = positions.chunked(PIECES_PER_SEAT),
@@ -28,17 +29,16 @@ object SavedGame {
             lastRoll = (parts[2].toIntOrNull() ?: return null).takeIf { it != 0 },
             awaitingMove = parts[3].toBooleanStrictOrNull() ?: return null,
             failedRolls = parts[4].toIntOrNull() ?: return null,
-            playerCount = parts[5].toIntOrNull() ?: return null,
+            playerCount = playerCount,
         )
         return state.takeIf(::isPlayable)
     }
 
     private fun isPlayable(state: GameState): Boolean {
-        val positionsAreValid = state.pieces.flatten().all { it in YARD..LAST_HOME }
+        val positionsAreValid = state.pieces.flatten().all { it in YARD..state.board.lastHome }
         return positionsAreValid &&
-            state.playerCount in PLAYER_COUNTS &&
             state.playerOf(state.current) != null &&
-            Seat.entries.all { state.playerOf(it) != null || state.piecesOf(it).all { piece -> piece == YARD } } &&
+            state.board.seats.all { state.playerOf(it) != null || state.piecesOf(it).all { piece -> piece == YARD } } &&
             (state.lastRoll ?: 1) in 1..DIE_MAX &&
             state.failedRolls in 0 until MAX_TRIES &&
             state.winner == null &&

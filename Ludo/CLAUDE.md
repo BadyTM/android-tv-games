@@ -1,6 +1,6 @@
 # Ludo
 
-Ludo-style board game ("Člověče, nezlob se") for 2 to 4 players sharing one
+Ludo-style board game ("Člověče, nezlob se") for 2 to 6 players sharing one
 TV remote. Shared TV and environment rules are in `../CLAUDE.md`.
 Rules of the game and phases are in `GAME_PLAN.md`.
 
@@ -28,7 +28,10 @@ Sources in `app/src/main/java/en/ludo/`:
 - `NameDialog`: types a name with the keyboard of the TV.
 - `MainActivity`: hosts the view, handles the lifecycle and runs the phone server.
 
-`rules/` knows only seats A to D. Their colors (`PieceColor`) belong to `ui/`.
+`Board` (in `rules/`) has the sizes that depend on the number of players, and
+`BoardGeometry` (in `ui/`) computes where the fields are for any number of seats.
+
+`rules/` knows only seats A to F. Their colors (`PieceColor`) belong to `ui/`.
 
 The UI never decides rules. It asks `rules/` for legal moves and draws the
 resulting state.

@@ -22,7 +22,7 @@ class GameRulesTest {
         d: List<Int> = yard,
         current: Seat = A,
         players: Int = 4,
-    ) = GameState(listOf(a, b, c, d), current, playerCount = players)
+    ) = GameState(listOf(a, b, c, d, yard, yard).take(maxOf(4, players)), current, playerCount = players)
 
     private fun GameState.roll(value: Int) = GameRules { value }.roll(this)
     private fun GameState.targets() = GameRules { 1 }.legalMoves(this).map { it.to }
@@ -43,15 +43,21 @@ class GameRulesTest {
 
     @Test
     fun `every player has one seat and two players sit opposite`() {
-        fun owners(players: Int) = Seat.entries.map { state(players = players).playerOf(it) }
+        fun owners(players: Int) = state(players = players).board.seats.map { state(players = players).playerOf(it) }
         assertEquals(listOf(Player.ONE, null, Player.TWO, null), owners(2))
         assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, null), owners(3))
         assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, Player.FOUR), owners(4))
+        assertEquals(Player.entries.take(5), owners(5))
+        assertEquals(Player.entries, owners(6))
     }
 
     @Test
     fun `starts are ten fields apart`() {
-        assertEquals(listOf(0, 10, 20, 30), Seat.entries.map { it.startField })
+        for (players in PLAYER_COUNTS) {
+            val board = Board.of(players)
+            assertEquals(List(maxOf(4, players)) { it * 10 }, board.seats.map(board::startField))
+            assertEquals(board.seats.size * 10, board.trackSize)
+        }
     }
 
     @Test
@@ -190,9 +196,9 @@ class GameRulesTest {
 
     @Test
     fun `opposite seats are opponents with any number of players`() {
-        // C at 30 stands on field 10.
-        val c = listOf(30, YARD, YARD, YARD)
         for (players in PLAYER_COUNTS) {
+            // C stands on field 10.
+            val c = listOf(Board.of(players).trackSize - 10, YARD, YARD, YARD)
             val game = state(a = listOf(7, YARD, YARD, YARD), c = c, players = players).roll(3).move(0)
             assertEquals(yard, game.piecesOf(C))
         }
@@ -239,16 +245,39 @@ class GameRulesTest {
         assertEquals(A, game.current)
     }
 
+    // Bigger boards
+
+    @Test
+    fun `six players take turns and share a longer track`() {
+        val onTrack = listOf(5, YARD, YARD, YARD)
+        var game = GameState(List(6) { onTrack }, playerCount = 6)
+        val order = List(7) { game.current.also { game = game.roll(1).move(0) } }
+        assertEquals(Seat.entries + A, order)
+        assertEquals(44, GameState(List(6) { onTrack }, playerCount = 6).let { it.board.trackField(Seat.E, 4) })
+    }
+
+    @Test
+    fun `home is after the whole track of the board`() {
+        val a = listOf(49, YARD, YARD, YARD)
+        assertEquals(listOf(53), state(a = a, players = 5).roll(4).targets())
+        assertEquals(B, state(a = a, players = 5).roll(5).current)
+        assertEquals("Still on the track of six", listOf(54), state(a = a, players = 6).roll(5).targets())
+        // F from its field 9 stands on 59, one step before the start of A.
+        val last = GameState(List(5) { yard } + listOf(listOf(9, YARD, YARD, YARD)), Seat.F, playerCount = 6)
+        assertEquals(0, last.board.trackField(Seat.F, last.roll(1).move(0).piecesOf(Seat.F)[0]))
+    }
+
     // End
 
     @Test
     fun `first player with all pieces home wins, even with a six`() {
         val winners = PLAYER_COUNTS.map { players ->
-            val game = state(c = listOf(37, 40, 41, 42), current = C, players = players).roll(6).move(0)
+            val game = Board.of(players).firstHome
+                .let { state(c = listOf(it - 3, it, it + 1, it + 2), current = C, players = players) }.roll(6).move(0)
             assertThrows(IllegalStateException::class.java) { game.roll(1) }
             game.winner
         }
-        assertEquals(listOf(Player.TWO, Player.THREE, Player.THREE), winners)
+        assertEquals(listOf(Player.TWO) + List(4) { Player.THREE }, winners)
     }
 
     @Test
@@ -256,17 +285,17 @@ class GameRulesTest {
         repeat(100) { seed ->
             val random = Random(seed)
             val rules = GameRules(RandomDice(random))
-            var game = GameState(playerCount = 2 + seed % 3)
+            var game = GameState.newGame(2 + seed % 5)
             var steps = 0
             while (game.winner == null && steps++ < 20_000) {
                 game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)
 
-                val fields = Seat.entries.flatMap { seat ->
-                    game.piecesOf(seat).filter(::isOnTrack).map { trackField(seat, it) }
+                val fields = game.board.seats.flatMap { seat ->
+                    game.piecesOf(seat).filter(game.board::isOnTrack).map { game.board.trackField(seat, it) }
                 }
                 assertEquals(fields.size, fields.toSet().size)
-                for (seat in Seat.entries) {
-                    val home = game.piecesOf(seat).filter { it >= FIRST_HOME }
+                for (seat in game.board.seats) {
+                    val home = game.piecesOf(seat).filter { it >= game.board.firstHome }
                     assertEquals(home.size, home.toSet().size)
                 }
             }

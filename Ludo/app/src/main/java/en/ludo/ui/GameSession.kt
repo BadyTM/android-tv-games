@@ -25,6 +25,8 @@ enum class MenuItem(val seat: Seat? = null) {
     COLOR_B(Seat.B),
     COLOR_C(Seat.C),
     COLOR_D(Seat.D),
+    COLOR_E(Seat.E),
+    COLOR_F(Seat.F),
     PLAY,
     SOUND,
     PHONE,
@@ -63,7 +65,7 @@ class GameSession(
     var names = names
         private set
 
-    /** Colors for the next new game, by seat. Always four different ones, even with fewer players. */
+    /** Colors for the next new game, by seat. Always different ones for all seats, even with fewer players. */
     var chosenColors = chosenColors
         private set
 
@@ -195,7 +197,7 @@ class GameSession(
     }
 
     private fun capturedPiece(before: GameState, after: GameState): CapturedPiece? {
-        for (seat in Seat.entries) {
+        for (seat in before.board.seats) {
             before.piecesOf(seat).forEachIndexed { piece, position ->
                 if (position != YARD && after.piecesOf(seat)[piece] == YARD) {
                     return CapturedPiece(seat, piece, position)
@@ -262,7 +264,8 @@ class GameSession(
                 openMenu(Menu.SETUP)
             }
             MenuItem.PLAYERS -> selectMenuItem(1) // Confirms the setting and goes on.
-            MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D ->
+            MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D,
+            MenuItem.COLOR_E, MenuItem.COLOR_F ->
                 item.seat?.let { playerOf(it, playerCount) }?.let(onEditName)
             MenuItem.PLAY -> {
                 closeMenu()
@@ -270,7 +273,7 @@ class GameSession(
                 isGameStarted = true
                 openingFace = randomFace()
                 gameColors = chosenColors
-                show(GameState(playerCount = playerCount), Prompt.ROLL)
+                show(GameState.newGame(playerCount), Prompt.ROLL)
             }
             MenuItem.SOUND, MenuItem.PHONE -> changeSetting(1)
             MenuItem.MAIN_MENU -> openMenu(Menu.MAIN)

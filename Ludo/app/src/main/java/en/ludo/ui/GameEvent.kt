@@ -1,6 +1,5 @@
 package en.ludo.ui
 
-import en.ludo.rules.FIRST_HOME
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
 import en.ludo.rules.Seat
@@ -20,7 +19,7 @@ sealed interface GameEvent {
     ) : GameEvent {
         /** Fields to walk over. Leaving the yard is a single step. */
         val stepCount: Int get() = if (move.from == YARD) 1 else move.to - move.from
-        val reachesHome: Boolean get() = move.from < FIRST_HOME && move.to >= FIRST_HOME
+        val reachesHome: Boolean get() = before.board.let { move.from < it.firstHome && move.to >= it.firstHome }
     }
 }
 

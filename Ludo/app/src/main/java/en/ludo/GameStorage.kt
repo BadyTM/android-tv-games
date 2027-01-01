@@ -4,7 +4,6 @@ import android.content.Context
 import en.ludo.rules.GameState
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Player
-import en.ludo.rules.SEAT_COUNT
 import en.ludo.rules.SavedGame
 import en.ludo.ui.GameSession
 import en.ludo.ui.PieceColor
@@ -35,12 +34,8 @@ class GameStorage(context: Context) {
     /** Colors of the unfinished game, by seat. */
     fun loadGameColors(): List<PieceColor> = loadColors(KEY_GAME_COLORS)
 
-    /** Anything unexpected falls back to the default. */
-    private fun loadColors(key: String): List<PieceColor> {
-        val names = preferences.getString(key, null)?.split(",").orEmpty()
-        val colors = names.mapNotNull { name -> PieceColor.entries.find { it.name == name } }.distinct()
-        return colors.takeIf { it.size == SEAT_COUNT } ?: PieceColor.DEFAULTS
-    }
+    private fun loadColors(key: String): List<PieceColor> =
+        PieceColor.decode(preferences.getString(key, null)?.split(",").orEmpty())
 
     fun save(session: GameSession) {
         preferences.edit()

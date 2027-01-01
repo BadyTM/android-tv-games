@@ -55,4 +55,25 @@ class PhoneRosterTest {
         roster.touch("anna")
         assertEquals(PhoneRoster.NOBODY, roster.choiceOf("anna"))
     }
+
+    @Test
+    fun `everybody who is here must be ready`() {
+        assertFalse(roster.isEveryoneReady())
+        roster.join("anna", 1)
+        roster.join("shared", PhoneRoster.REST)
+        assertTrue(roster.setReady("anna", true))
+        assertFalse(roster.isEveryoneReady())
+        assertTrue(roster.setReady("shared", true))
+        assertTrue(roster.isEveryoneReady())
+        roster.touch("ben")
+        assertFalse("Ben has no player yet", roster.setReady("ben", true) || roster.isEveryoneReady())
+        time += PhoneRoster.AWAY_TIME
+        roster.touch("anna")
+        assertTrue("The others are away", roster.isEveryoneReady())
+
+        assertTrue(roster.join("anna", 1))
+        assertTrue("A new name changes nothing", roster.isReady("anna"))
+        assertTrue(roster.join("anna", 2))
+        assertFalse("Another player", roster.isReady("anna"))
+    }
 }

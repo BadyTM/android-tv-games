@@ -48,6 +48,9 @@ Defaults to start with. Change them here first, then in code and tests.
   phones on the same Wi-Fi. Everyone picks their player and then rolls, picks a
   piece and passes on their own phone, only when on turn. One phone can also play
   for everybody without a phone. The remote keeps working for every player.
+- Before a game every phone has a Ready button. When all connected phones are ready,
+  the unfinished game continues, or a new one starts from the setup screen. Players
+  without a phone are not waited for, and the remote can start the game at any time.
 - A phone that was locked or reloaded stays the same player. When it is away for
   25 seconds, another phone can take its place.
 - New game first opens a setup screen: number of players, their colors (Left / Right)

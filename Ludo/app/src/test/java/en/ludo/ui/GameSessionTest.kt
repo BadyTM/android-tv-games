@@ -220,6 +220,32 @@ class GameSessionTest {
     }
 
     @Test
+    fun `phones that are ready continue the game or start a new one`() {
+        val session = session(6)
+        session.ok()
+        val state = session.state
+        session.startWhenReady()
+        assertEquals("Already playing", state, session.state)
+        session.back()
+        assertTrue(session.continuesWhenReady)
+        session.startWhenReady()
+        assertNull(session.menu)
+        assertEquals(state, session.state)
+
+        session.back()
+        session.choose(MenuItem.NEW_GAME)
+        session.right()
+        assertFalse(session.continuesWhenReady)
+        session.startWhenReady()
+        assertEquals(GameState.newGame(3), session.state)
+
+        val first = GameSession(GameRules { 1 }, playerCount = 5, onQuit = {})
+        first.startWhenReady()
+        assertNull(first.menu)
+        assertEquals(GameState.newGame(5), first.state)
+    }
+
+    @Test
     fun `setup offers a color for every player`() {
         val session = GameSession(GameRules { 1 }, onQuit = {})
         session.choose(MenuItem.NEW_GAME)

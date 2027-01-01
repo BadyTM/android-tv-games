@@ -38,6 +38,7 @@ button {
   background: #24473F; color: #FFFBF2;
 }
 #ok { background: #FFC400; color: #4A3B2A; flex: none; width: 100%; }
+.ready #ok { background: #24473F; color: #FFFBF2; }
 #change { flex: none; min-height: 48px; padding: 0 20px; border-radius: 24px; font-size: 16px; font-weight: 400; }
 #players button {
   display: flex; align-items: center; gap: 16px; flex: none; min-height: 76px; padding: 0 24px 0 14px;
@@ -134,7 +135,7 @@ function pawn(color) {
 }
 
 /** Fills in the screen. Everything that is not named is hidden. */
-function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", colors = "", name = null, waiting = false }) {
+function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", colors = "", name = null, waiting = false, ready = false }) {
   if ($("who").dataset.html !== who) $("who").innerHTML = $("who").dataset.html = who;
   // Redrawn only when it changes, so that a tap is never lost.
   if ($("players").dataset.html !== players) $("players").innerHTML = $("players").dataset.html = players;
@@ -151,6 +152,7 @@ function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = fals
   // 0 means that the TV is still showing the roll, so the old one stays.
   if (die) [...$("die").children].forEach((dot, i) => dot.classList.toggle("on", DOTS[die].includes(i)));
   document.body.classList.toggle("waiting", waiting);
+  document.body.classList.toggle("ready", ready);
   $("arrows").hidden = !arrows;
   $("ok").hidden = !ok;
   $("ok").textContent = ok;
@@ -158,7 +160,7 @@ function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = fals
 }
 
 function show() {
-  const { you, mine, taken, s } = news;
+  const { you, mine, ready, s } = news;
   const hasPlayer = you === REST || you >= 1 && you <= s.players.length;
   if (!hasPlayer || isPicking) return showPlayers();
 
@@ -179,8 +181,14 @@ function show() {
   if (isBusy) {
     Object.assign(view, { hint: "Watch the TV", die: 0, waiting: true });
   } else if (s.screen === "MENU") {
-    Object.assign(view, { title: "Ready", hint: "Start or continue the game on the TV" });
-    if (you !== REST) Object.assign(view, { name: s.players[you - 1].name, colors: colorButtons(s, you), ok: isTyping ? "Save name" : "" });
+    const start = s.continues ? "The game continues" : "A new game starts";
+    Object.assign(view, {
+      title: ready ? "You are ready" : "Ready?",
+      hint: ready ? "Tap the button again to cancel" : start + " when everybody is ready",
+      ok: ready ? "Waiting for others" : "Ready",
+      ready,
+    });
+    if (you !== REST) Object.assign(view, { name: s.players[you - 1].name, colors: colorButtons(s, you) });
   } else if (s.screen === "WON") {
     Object.assign(view, { title: s.player === you ? "You win!" : nameOf(s.player) + " wins!", hint: "Start a new game on the TV" });
   } else if (!mine) {
@@ -191,7 +199,7 @@ function show() {
   }
   draw(view);
 
-  const isMyTurn = mine && !!ok;
+  const isMyTurn = mine && !!SCREENS[s.screen];
   if (isMyTurn && !wasMine && navigator.vibrate) navigator.vibrate(120);
   if (!isBusy) wasMine = isMyTurn;
 }
@@ -255,10 +263,20 @@ async function join(player, name) {
   isTyping = false;
 }
 
-/** On the Ready screen. An empty name gives back Player 1 and so on. */
-function saveName() {
-  $("name").blur();
-  join(news.you, $("name").value.trim()).catch(() => {}); // The button stays for another try.
+/** Before a game, with a player already picked. */
+const isOnReadyScreen = () => news && news.s.screen === "MENU" && $("players").hidden;
+
+/** An empty name gives back Player 1 and so on. */
+async function saveName() {
+  if (isTyping && isOnReadyScreen() && news.you !== REST) await join(news.you, $("name").value.trim());
+}
+
+async function toggleReady() {
+  const on = news.ready ? 0 : 1;
+  try {
+    await saveName();
+    await request("/ready?on=" + on, "POST", 4000);
+  } catch { } // The button stays for another try.
 }
 
 function press(action) {
@@ -268,7 +286,7 @@ function press(action) {
 
 $("left").onclick = () => press("LEFT");
 $("right").onclick = () => press("RIGHT");
-$("ok").onclick = () => news && news.s.screen === "MENU" ? saveName() : press("OK");
+$("ok").onclick = () => isOnReadyScreen() ? toggleReady() : press("OK");
 $("change").onclick = () => { isPicking = true; isTyping = false; if (news) show(); };
 $("players").onclick = async event => {
   const button = event.target.closest("button");
@@ -289,11 +307,10 @@ $("colors").onclick = event => {
 // A phone that was locked may still be waiting for an answer that never comes.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && poll) poll.abort(); });
 
-$("name").oninput = () => { isTyping = true; if (news) show(); };
-$("name").onkeydown = event => {
-  if (event.key !== "Enter") return;
-  if (news && news.s.screen === "MENU" && $("players").hidden) saveName(); else event.target.blur();
-};
+$("name").oninput = () => { isTyping = true; };
+// Leaving the field saves the name.
+$("name").onblur = () => saveName().catch(() => {});
+$("name").onkeydown = event => { if (event.key === "Enter") event.target.blur(); };
 offline("Connecting…");
 listen();
 </script>

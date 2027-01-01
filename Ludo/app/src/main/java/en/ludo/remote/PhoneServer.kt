@@ -27,6 +27,7 @@ enum class PhoneAction { OK, LEFT, RIGHT }
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
  * @param onName somebody changed the name of the player they picked. Called on a server thread.
  * @param onColor somebody picked another color for their player. Called on a server thread.
+ * @param onEveryoneReady all phones are ready for the game to start. Called on a server thread.
  * @param onAction a button press of a phone that is on turn, with the [gameVersion] it was showing.
  * Called on a server thread.
  */
@@ -35,6 +36,7 @@ class PhoneServer(
     private val roster: PhoneRoster,
     private val onName: (player: Int, name: String) -> Unit,
     private val onColor: (player: Int, color: PieceColor) -> Unit,
+    private val onEveryoneReady: () -> Unit,
     private val onAction: (action: PhoneAction, version: Int) -> Unit,
 ) {
     private val lock = Object()
@@ -42,6 +44,9 @@ class PhoneServer(
     private var isStopped = false
     private var state = "{}"
     private var playerOnTurn = 0
+
+    /** Phones can be ready only before a game. */
+    private var isBeforeGame = false
 
     /** Starts at random, so that a page left open from an earlier run never matches by accident. */
     var gameVersion = Random.nextInt(1, 1_000_000)
@@ -72,8 +77,10 @@ class PhoneServer(
     }
 
     /** Shows [json] on the phones. Does nothing when it has not changed. */
-    fun publish(json: String, player: Int) = synchronized(lock) {
+    fun publish(json: String, player: Int, isBeforeGame: Boolean) = synchronized(lock) {
         if (json != state) {
+            this.isBeforeGame = isBeforeGame
+            if (!isBeforeGame) roster.clearReady()
             state = json
             playerOnTurn = player
             gameVersion++
@@ -154,6 +161,7 @@ class PhoneServer(
             Response("200 OK", "application/json", awaitState(request.phoneId, request.number("v")).toByteArray())
         request.method == "POST" && request.path == "/join" -> join(request.phoneId, request)
         request.method == "POST" && request.path == "/color" -> color(request.phoneId, request)
+        request.method == "POST" && request.path == "/ready" -> ready(request.phoneId, request)
         request.method == "POST" && request.path == "/press" -> press(request.phoneId, request)
         else -> Response("405 Method Not Allowed")
     }
@@ -179,6 +187,24 @@ class PhoneServer(
         return Response("200 OK")
     }
 
+    private fun ready(id: String, request: HttpRequest): Response {
+        val isReady = request.number("on") ?: return Response("400 Bad Request")
+        synchronized(lock) {
+            if (!isBeforeGame || !roster.setReady(id, isReady == 1)) return Response("409 Conflict")
+            notifyPhones()
+        }
+        startWhenReady()
+        return Response("200 OK")
+    }
+
+    private fun startWhenReady() {
+        synchronized(lock) {
+            if (!isBeforeGame || !roster.isEveryoneReady()) return
+            roster.clearReady() // Starts only once.
+        }
+        onEveryoneReady()
+    }
+
     private fun press(id: String, request: HttpRequest): Response {
         val action = PhoneAction.entries.find { it.name == request.query["a"] } ?: return Response("400 Bad Request")
         val shown = request.number("g") ?: return Response("400 Bad Request")
@@ -191,16 +217,21 @@ class PhoneServer(
     }
 
     /** Waits until there is something newer than [known], but not so long that the phone gives up. */
-    private fun awaitState(id: String, known: Int?): String = synchronized(lock) {
-        roster.touch(id)
+    private fun awaitState(id: String, known: Int?): String {
+        synchronized(lock) { roster.touch(id) }
+        startWhenReady() // The last phone that was not ready may have gone away.
+        return synchronized(lock) { awaitChange(id, known) }
+    }
+
+    private fun awaitChange(id: String, known: Int?): String {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(POLL_TIME)
         while (version == known && !isStopped) {
             val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
             if (left <= 0) break
             lock.wait(left)
         }
-        """{"v":$version,"g":$gameVersion,"you":${roster.choiceOf(id)},"mine":${roster.mayPlay(id, playerOnTurn)},""" +
-            """"taken":${roster.takenFor(id)},"s":$state}"""
+        return """{"v":$version,"g":$gameVersion,"you":${roster.choiceOf(id)},"mine":${roster.mayPlay(id, playerOnTurn)},""" +
+            """"taken":${roster.takenFor(id)},"ready":${roster.isReady(id)},"s":$state}"""
     }
 
     private class Response(val status: String, val type: String = "text/plain", val body: ByteArray = ByteArray(0))
@@ -208,7 +239,7 @@ class PhoneServer(
     companion object {
         const val DEFAULT_PORT = 8080
         private const val MAX_CONNECTIONS = 24
-        private val PHONE_PATHS = setOf("/state", "/join", "/color", "/press")
+        private val PHONE_PATHS = setOf("/state", "/join", "/color", "/ready", "/press")
         private const val READ_TIMEOUT = 5_000
         private const val POLL_TIME = 15_000L
 

@@ -19,11 +19,12 @@ class PhoneStateTest {
         PhoneState.encode(session, isBusy) { 0xFF000001.toInt() + it.ordinal }
 
     private fun encode(session: GameSession, isBusy: Boolean = false) =
-        encodeAll(session, isBusy).replace(Regex(""","palette":\{[^}]*\}"""), "")
+        encodeAll(session, isBusy).replace(Regex(""","continues":(true|false),"palette":\{[^}]*\}"""), "")
 
     @Test
     fun `colors to choose from are sent only in the menu`() {
         val session = GameSession(GameRules { 1 }, savedGame = GameState(), onQuit = {})
+        assertTrue("\"continues\":true" in encodeAll(session))
         val palette = encodeAll(session).substringAfter("\"palette\":")
         assertTrue(palette, palette.startsWith("""{"RED":"#000001","ORANGE":"#000002",""") && palette.endsWith(""""BLACK":"#000009"}}"""))
         session.ok()

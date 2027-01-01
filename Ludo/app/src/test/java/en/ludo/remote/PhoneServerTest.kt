@@ -5,6 +5,7 @@ import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,9 +19,11 @@ class PhoneServerTest {
     private val presses = CopyOnWriteArrayList<Pair<PhoneAction, Int>>()
     private val names = CopyOnWriteArrayList<Pair<Int, String>>()
     private val colors = CopyOnWriteArrayList<Pair<Int, PieceColor>>()
+    private val starts = AtomicInteger()
     private val server = PhoneServer(
         "<p>page</p>".toByteArray(), PhoneRoster(), { player, name -> names += player to name },
         { player, color -> colors += player to color },
+        { starts.incrementAndGet() },
     ) { action, version -> presses += action to version }
     private var port = 0
 
@@ -59,30 +62,30 @@ class PhoneServerTest {
 
     @Test
     fun `new state is sent at once, the known one only after a change`() {
-        server.publish("""{"a":1}""", 1)
+        server.publish("""{"a":1}""", 1, isBeforeGame = false)
         val first = send("GET /state?v=0", headers(ANNA))
-        assertEquals("""{"you":0,"mine":false,"taken":[],"s":{"a":1}}""", first.withoutVersions())
+        assertEquals("""{"you":0,"mine":false,"taken":[],"ready":false,"s":{"a":1}}""", first.withoutVersions())
 
         val answers = LinkedBlockingQueue<String>()
         thread { answers += send("GET /state?v=${first.version()}", headers(ANNA)) }
-        server.publish("""{"a":1}""", 1)
+        server.publish("""{"a":1}""", 1, isBeforeGame = false)
         assertEquals("The same state is not news", null, answers.poll(300, TimeUnit.MILLISECONDS))
-        server.publish("""{"a":2}""", 1)
+        server.publish("""{"a":2}""", 1, isBeforeGame = false)
         val answer = answers.poll(3, TimeUnit.SECONDS)
         assertNotNull(answer)
-        assertEquals("""{"you":0,"mine":false,"taken":[],"s":{"a":2}}""", answer!!.withoutVersions())
+        assertEquals("""{"you":0,"mine":false,"taken":[],"ready":false,"s":{"a":2}}""", answer!!.withoutVersions())
     }
 
     @Test
     fun `phones pick players and only the one on turn may press`() {
-        server.publish("""{"a":1}""", 2)
+        server.publish("""{"a":1}""", 2, isBeforeGame = false)
         val version = server.gameVersion
         assertTrue(send("POST /press?a=OK&g=$version", headers(ANNA)).startsWith("HTTP/1.1 409"))
         assertTrue(send("POST /join?p=1", headers(ANNA)).startsWith("HTTP/1.1 200"))
         assertTrue(send("POST /join?p=1", headers(BEN)).startsWith("HTTP/1.1 409"))
         assertTrue(send("POST /join?p=2", headers(BEN)).startsWith("HTTP/1.1 200"))
-        assertEquals("""{"you":1,"mine":false,"taken":[2],"s":{"a":1}}""", send("GET /state", headers(ANNA)).withoutVersions())
-        assertEquals("""{"you":2,"mine":true,"taken":[1],"s":{"a":1}}""", send("GET /state", headers(BEN)).withoutVersions())
+        assertEquals("""{"you":1,"mine":false,"taken":[2],"ready":false,"s":{"a":1}}""", send("GET /state", headers(ANNA)).withoutVersions())
+        assertEquals("""{"you":2,"mine":true,"taken":[1],"ready":false,"s":{"a":1}}""", send("GET /state", headers(BEN)).withoutVersions())
 
         assertEquals("Joining does not change the game", version, server.gameVersion)
         assertTrue(send("POST /press?a=OK&g=$version", headers(ANNA)).startsWith("HTTP/1.1 409"))
@@ -114,6 +117,28 @@ class PhoneServerTest {
         assertTrue(send("POST /color?c=SILVER", headers(ANNA)).startsWith("HTTP/1.1 400"))
         assertTrue(send("POST /color?c=PINK", headers(ANNA)).startsWith("HTTP/1.1 200"))
         assertEquals(listOf(2 to PieceColor.PINK), colors)
+    }
+
+    @Test
+    fun `game starts once all phones are ready`() {
+        fun isReady(id: String) = "\"ready\":true" in send("GET /state", headers(id))
+        server.publish("""{"a":1}""", 1, isBeforeGame = true)
+        send("POST /join?p=1", headers(ANNA))
+        send("GET /state", headers(BEN))
+        assertTrue(send("POST /ready?on=1", headers(BEN)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /ready?on=1", headers(ANNA)).startsWith("HTTP/1.1 200"))
+        assertTrue("Ben is still picking", isReady(ANNA) && starts.get() == 0)
+        send("POST /join?p=2", headers(BEN))
+        send("POST /ready?on=0", headers(ANNA))
+        send("POST /ready?on=1", headers(BEN))
+        assertTrue(!isReady(ANNA) && isReady(BEN) && starts.get() == 0)
+        send("POST /ready?on=1", headers(ANNA))
+        assertEquals(1, starts.get())
+        assertFalse("Asked again before the next game", isReady(ANNA) || isReady(BEN))
+
+        server.publish("""{"a":2}""", 1, isBeforeGame = false)
+        assertTrue(send("POST /ready?on=1", headers(ANNA)).startsWith("HTTP/1.1 409"))
+        assertEquals(1, starts.get())
     }
 
     @Test

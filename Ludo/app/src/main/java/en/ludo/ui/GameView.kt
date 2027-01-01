@@ -120,6 +120,7 @@ class GameView(
     private var geometry = BoardGeometry.of(session.state.board)
     private var fieldSize = 0f
     private var paintedColors: List<PieceColor> = emptyList()
+    private var paintedPlayerCount = 0
     private var margin = 0f
     private var panelWidth = 0f
 
@@ -187,7 +188,7 @@ class GameView(
     /** Must be called after every change of the session. */
     fun refresh() {
         if (session.names != shownNames) updateNames()
-        if (session.gameColors != paintedColors) paintBoard()
+        if (session.gameColors != paintedColors || session.state.playerCount != paintedPlayerCount) paintBoard()
         invalidate()
         onChange()
     }
@@ -207,10 +208,7 @@ class GameView(
     }
 
     private fun pressOk() {
-        val isNewGame = session.selectedMenuItem == MenuItem.PLAY
-        val event = session.ok()
-        if (isNewGame) paintBoard()
-        if (event == null) return
+        val event = session.ok() ?: return
         animation.start(event, SystemClock.uptimeMillis())
         if (ValueAnimator.areAnimatorsEnabled()) postOnAnimation(animationTick) else animation.finish()
     }
@@ -257,6 +255,7 @@ class GameView(
     /** Redraws the empty board for the number of players and in the colors of the running game. A seat without a player is neutral. */
     private fun paintBoard() {
         paintedColors = session.gameColors
+        paintedPlayerCount = session.state.playerCount
         geometry = BoardGeometry.of(session.state.board)
         fieldSize = boardSize / (2 * geometry.radius)
         trackPath.rewind()

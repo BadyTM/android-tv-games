@@ -97,6 +97,13 @@ class MainActivity : Activity() {
         gameView.refresh()
     }
 
+    private fun startFromPhones() = runOnUiThread {
+        // Somebody may have left the game on the TV before this runs.
+        if (!isOnScreen) return@runOnUiThread
+        session.startWhenReady()
+        gameView.refresh()
+    }
+
     /** Starts or stops the server when needed and sends the phones what changed in the game. */
     private fun updatePhone() {
         val isWanted = isOnScreen && session.isPhoneOn
@@ -107,13 +114,13 @@ class MainActivity : Activity() {
             return
         }
         val server = phoneServer ?: startPhoneServer().also { phoneServer = it }
-        server.publish(gameView.phoneState(), PhoneState.playerOnTurn(session))
+        server.publish(gameView.phoneState(), PhoneState.playerOnTurn(session), PhoneState.isBeforeGame(session))
     }
 
     private fun startPhoneServer(): PhoneServer {
         val page = resources.openRawResource(R.raw.phone).use { it.readBytes() }
         lateinit var server: PhoneServer
-        server = PhoneServer(page, phoneRoster, ::renameFromPhone, ::recolorFromPhone) { action, version ->
+        server = PhoneServer(page, phoneRoster, ::renameFromPhone, ::recolorFromPhone, ::startFromPhones) { action, version ->
             runOnUiThread {
                 // The game may have moved on before this runs.
                 if (server === phoneServer && version == server.gameVersion) gameView.pressOnPhone(action)

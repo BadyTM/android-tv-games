@@ -12,6 +12,9 @@ object PhoneState {
     fun playerOnTurn(session: GameSession): Int =
         ((session.winner ?: session.state.playerOf(session.state.current))?.ordinal ?: 0) + 1
 
+    /** True when the phones can say that they are ready. */
+    fun isBeforeGame(session: GameSession): Boolean = session.menu == Menu.MAIN || session.menu == Menu.SETUP
+
     /**
      * @param isBusy true while the TV shows an animation. The result must not be seen on a phone first.
      * @param colorOf color of the pieces as 0xRRGGBB
@@ -32,12 +35,12 @@ object PhoneState {
                 val name = session.names[checkNotNull(playerOf(it, count)).ordinal]
                 """{"name":${quote(name)},"color":"${hex(colorOf(colors[it.ordinal]))}"}"""
             }
-        // Colors can be changed only in the menu.
-        val palette = if (screen != "MENU") "" else PieceColor.entries
-            .joinToString(",", ""","palette":{""", "}") { """"${it.name}":"${hex(colorOf(it))}"""" }
+        // Colors can be changed and a game started only in the menu.
+        val setup = if (!isBeforeGame(session)) "" else PieceColor.entries
+            .joinToString(",", ""","continues":${session.continuesWhenReady},"palette":{""", "}") { """"${it.name}":"${hex(colorOf(it))}"""" }
         val die = if (isBusy) 0 else session.shownRoll
         return """{"screen":"$screen","player":${playerOnTurn(session)},"die":$die,""" +
-            """"choices":${session.moves.size},"players":[$players]$palette}"""
+            """"choices":${session.moves.size},"players":[$players]$setup}"""
     }
 
     private fun hex(color: Int) = "#%06x".format(color and 0xFFFFFF)

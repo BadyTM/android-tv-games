@@ -168,6 +168,15 @@ class GameSession(
         names = names.mapIndexed { index, old -> if (index == player.ordinal) PlayerName.clean(name) else old }
     }
 
+    /** What [startWhenReady] would do: go on with the unfinished game, or start a new one. */
+    val continuesWhenReady: Boolean get() = menu == Menu.MAIN && gameToSave != null
+
+    /** Everybody is ready on their phones. Does nothing when a game is already open. */
+    fun startWhenReady() {
+        if (menu != Menu.MAIN && menu != Menu.SETUP) return
+        activate(if (continuesWhenReady) MenuItem.CONTINUE else MenuItem.PLAY)
+    }
+
     /**
      * A color picked on a phone. Changes the running game too when that is what the phone shows.
      * Does nothing outside the menu or when another player has the color.

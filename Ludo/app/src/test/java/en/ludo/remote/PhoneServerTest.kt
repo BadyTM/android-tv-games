@@ -1,5 +1,6 @@
 package en.ludo.remote
 
+import en.ludo.ui.PieceColor
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
@@ -16,8 +17,10 @@ import org.junit.Test
 class PhoneServerTest {
     private val presses = CopyOnWriteArrayList<Pair<PhoneAction, Int>>()
     private val names = CopyOnWriteArrayList<Pair<Int, String>>()
+    private val colors = CopyOnWriteArrayList<Pair<Int, PieceColor>>()
     private val server = PhoneServer(
         "<p>page</p>".toByteArray(), PhoneRoster(), { player, name -> names += player to name },
+        { player, color -> colors += player to color },
     ) { action, version -> presses += action to version }
     private var port = 0
 
@@ -100,6 +103,17 @@ class PhoneServerTest {
         assertEquals(listOf(2 to "Ji\u0159\u00ed & Eva"), names)
         assertTrue("Removes the name", send("POST /join?p=2&name=", headers(ANNA)).startsWith("HTTP/1.1 200"))
         assertEquals(2 to "", names.last())
+    }
+
+    @Test
+    fun `color is changed only for the player of the phone`() {
+        assertTrue(send("POST /color?c=PINK", headers(ANNA)).startsWith("HTTP/1.1 409"))
+        send("POST /join?p=2", headers(ANNA))
+        send("POST /join?p=9", headers(BEN))
+        assertTrue(send("POST /color?c=PINK", headers(BEN)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /color?c=SILVER", headers(ANNA)).startsWith("HTTP/1.1 400"))
+        assertTrue(send("POST /color?c=PINK", headers(ANNA)).startsWith("HTTP/1.1 200"))
+        assertEquals(listOf(2 to PieceColor.PINK), colors)
     }
 
     @Test

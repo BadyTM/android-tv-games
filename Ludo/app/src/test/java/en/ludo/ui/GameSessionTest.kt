@@ -197,6 +197,29 @@ class GameSessionTest {
     }
 
     @Test
+    fun `color picked on a phone changes the running and the next game`() {
+        val session = session(6)
+        session.chooseColor(Player.TWO, PieceColor.PINK)
+        assertEquals("Not during the game", PieceColor.YELLOW, session.gameColors[2])
+        session.back()
+        session.chooseColor(Player.TWO, PieceColor.PINK)
+        assertEquals(PieceColor.PINK, session.gameColors[2])
+        assertEquals(PieceColor.PINK, session.chosenColors[2])
+        session.chooseColor(Player.TWO, PieceColor.RED)
+        assertEquals("Player 1 has it", PieceColor.PINK, session.gameColors[2])
+        session.chooseColor(Player.FIVE, PieceColor.BLACK)
+        assertFalse("Does not play", PieceColor.BLACK in session.gameColors)
+        session.chooseColor(Player.TWO, PieceColor.BLUE)
+        assertEquals("An empty seat gives its color away", PieceColor.BLUE, session.gameColors[2])
+        assertEquals(6, session.gameColors.distinct().size)
+
+        session.choose(MenuItem.NEW_GAME)
+        session.chooseColor(Player.ONE, PieceColor.TEAL)
+        assertEquals(PieceColor.RED, session.gameColors[0])
+        assertEquals(PieceColor.TEAL, session.chosenColors[0])
+    }
+
+    @Test
     fun `setup offers a color for every player`() {
         val session = GameSession(GameRules { 1 }, onQuit = {})
         session.choose(MenuItem.NEW_GAME)

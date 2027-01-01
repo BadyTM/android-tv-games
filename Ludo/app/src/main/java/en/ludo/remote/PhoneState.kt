@@ -24,19 +24,23 @@ object PhoneState {
             else -> session.prompt.name
         }
         // Without a running game, or while a new one is being set up, the phones already see the next one.
-        val isNext = session.menu == Menu.SETUP || session.gameToSave == null && session.winner == null
+        val isNext = session.isNextGameShown
         val count = if (isNext) session.playerCount else session.state.playerCount
         val colors = if (isNext) session.chosenColors else session.gameColors
         val players = Seat.entries.filter { playerOf(it, count) != null }
             .joinToString(",") {
                 val name = session.names[checkNotNull(playerOf(it, count)).ordinal]
-                val color = "%06x".format(colorOf(colors[it.ordinal]) and 0xFFFFFF)
-                """{"name":${quote(name)},"color":"#$color"}"""
+                """{"name":${quote(name)},"color":"${hex(colorOf(colors[it.ordinal]))}"}"""
             }
+        // Colors can be changed only in the menu.
+        val palette = if (screen != "MENU") "" else PieceColor.entries
+            .joinToString(",", ""","palette":{""", "}") { """"${it.name}":"${hex(colorOf(it))}"""" }
         val die = if (isBusy) 0 else session.shownRoll
         return """{"screen":"$screen","player":${playerOnTurn(session)},"die":$die,""" +
-            """"choices":${session.moves.size},"players":[$players]}"""
+            """"choices":${session.moves.size},"players":[$players]$palette}"""
     }
+
+    private fun hex(color: Int) = "#%06x".format(color and 0xFFFFFF)
 
     /** Names are the only free text. Everything unusual is escaped, which JSON allows for any character. */
     private fun quote(text: String): String = text.map {

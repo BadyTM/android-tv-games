@@ -51,6 +51,10 @@ button {
 }
 #name::placeholder { color: #A9BDB6; }
 #name:focus { outline: none; border-color: #FFC400; }
+#colors { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 300px; }
+#colors button { flex: none; width: 52px; min-height: 52px; padding: 0; border: 2px solid #FFFBF2; border-radius: 50%; color: #FFFBF2; font-size: 26px; }
+#colors .mine { box-shadow: 0 0 0 3px #16302B, 0 0 0 6px #FFFBF2; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+#colors button:disabled:not(.mine) { opacity: .25; border-color: transparent; }
 #who span { overflow-wrap: anywhere; text-align: left; }
 #players small { font-size: 16px; font-weight: 400; }
 #players button:disabled { background: none; box-shadow: inset 0 0 0 2px #24473F; color: #A9BDB6; }
@@ -70,6 +74,7 @@ button:focus-visible { outline: 4px solid #FFFBF2; outline-offset: 3px; }
     <h1 id="title" aria-live="polite"></h1>
     <p id="hint"></p>
     <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+    <div id="colors" role="group" aria-label="Your color"></div>
     <div id="players"></div>
   </div>
   <div id="buttons">
@@ -129,11 +134,13 @@ function pawn(color) {
 }
 
 /** Fills in the screen. Everything that is not named is hidden. */
-function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", name = null, waiting = false }) {
+function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", colors = "", name = null, waiting = false }) {
   if ($("who").dataset.html !== who) $("who").innerHTML = $("who").dataset.html = who;
   // Redrawn only when it changes, so that a tap is never lost.
   if ($("players").dataset.html !== players) $("players").innerHTML = $("players").dataset.html = players;
   $("players").hidden = !players;
+  if ($("colors").dataset.html !== colors) $("colors").innerHTML = $("colors").dataset.html = colors;
+  $("colors").hidden = !colors;
   $("name").hidden = name === null;
   // Never changes under the fingers of somebody who is typing.
   if (name !== null && !isTyping) $("name").value = name;
@@ -173,7 +180,7 @@ function show() {
     Object.assign(view, { hint: "Watch the TV", die: 0, waiting: true });
   } else if (s.screen === "MENU") {
     Object.assign(view, { title: "Ready", hint: "Start or continue the game on the TV" });
-    if (you !== REST) Object.assign(view, { name: s.players[you - 1].name, ok: isTyping ? "Save name" : "" });
+    if (you !== REST) Object.assign(view, { name: s.players[you - 1].name, colors: colorButtons(s, you), ok: isTyping ? "Save name" : "" });
   } else if (s.screen === "WON") {
     Object.assign(view, { title: s.player === you ? "You win!" : nameOf(s.player) + " wins!", hint: "Start a new game on the TV" });
   } else if (!mine) {
@@ -187,6 +194,16 @@ function show() {
   const isMyTurn = mine && !!ok;
   if (isMyTurn && !wasMine && navigator.vibrate) navigator.vibrate(120);
   if (!isBusy) wasMine = isMyTurn;
+}
+
+/** Colors of the other players stay visible but cannot be picked. */
+function colorButtons(s, you) {
+  return Object.entries(s.palette).map(([name, color]) => {
+    const isMine = s.players[you - 1].color === color;
+    const isTaken = s.players.some(player => player.color === color);
+    const label = name.toLowerCase() + (isMine ? ", yours" : isTaken ? ", taken" : "");
+    return `<button data-color="${name}" class="${isMine ? "mine" : ""}" style="background:${color}" aria-label="${label}" ${isTaken ? "disabled" : ""}>${isMine ? "✓" : ""}</button>`;
+  }).join("");
 }
 
 function showPlayers() {
@@ -263,6 +280,11 @@ $("players").onclick = async event => {
     await join(button.dataset.player, name || null);
     isPicking = false;
   } catch { }
+};
+$("colors").onclick = event => {
+  const button = event.target.closest("button");
+  // The next answer of the TV shows the new color.
+  if (button) request("/color?c=" + button.dataset.color, "POST", 4000).catch(() => {});
 };
 // A phone that was locked may still be waiting for an answer that never comes.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && poll) poll.abort(); });

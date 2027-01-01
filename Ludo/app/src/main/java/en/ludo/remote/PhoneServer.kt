@@ -1,5 +1,6 @@
 package en.ludo.remote
 
+import en.ludo.ui.PieceColor
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -25,6 +26,7 @@ enum class PhoneAction { OK, LEFT, RIGHT }
  * @param page the HTML page
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
  * @param onName somebody changed the name of the player they picked. Called on a server thread.
+ * @param onColor somebody picked another color for their player. Called on a server thread.
  * @param onAction a button press of a phone that is on turn, with the [gameVersion] it was showing.
  * Called on a server thread.
  */
@@ -32,6 +34,7 @@ class PhoneServer(
     private val page: ByteArray,
     private val roster: PhoneRoster,
     private val onName: (player: Int, name: String) -> Unit,
+    private val onColor: (player: Int, color: PieceColor) -> Unit,
     private val onAction: (action: PhoneAction, version: Int) -> Unit,
 ) {
     private val lock = Object()
@@ -150,6 +153,7 @@ class PhoneServer(
         request.method == "GET" && request.path == "/state" ->
             Response("200 OK", "application/json", awaitState(request.phoneId, request.number("v")).toByteArray())
         request.method == "POST" && request.path == "/join" -> join(request.phoneId, request)
+        request.method == "POST" && request.path == "/color" -> color(request.phoneId, request)
         request.method == "POST" && request.path == "/press" -> press(request.phoneId, request)
         else -> Response("405 Method Not Allowed")
     }
@@ -164,6 +168,14 @@ class PhoneServer(
         }
         // Without one the player keeps the name from the last game, an empty one removes it.
         if (hasName && player in PhoneRoster.PLAYERS) onName(player, name)
+        return Response("200 OK")
+    }
+
+    private fun color(id: String, request: HttpRequest): Response {
+        val color = PieceColor.entries.find { it.name == request.query["c"] } ?: return Response("400 Bad Request")
+        val player = synchronized(lock) { roster.choiceOf(id) }
+        if (player !in PhoneRoster.PLAYERS) return Response("409 Conflict")
+        onColor(player, color)
         return Response("200 OK")
     }
 
@@ -196,7 +208,7 @@ class PhoneServer(
     companion object {
         const val DEFAULT_PORT = 8080
         private const val MAX_CONNECTIONS = 24
-        private val PHONE_PATHS = setOf("/state", "/join", "/press")
+        private val PHONE_PATHS = setOf("/state", "/join", "/color", "/press")
         private const val READ_TIMEOUT = 5_000
         private const val POLL_TIME = 15_000L
 

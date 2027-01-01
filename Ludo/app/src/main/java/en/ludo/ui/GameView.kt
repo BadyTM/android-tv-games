@@ -119,6 +119,7 @@ class GameView(
     /** The board of the running game. Distance of its fields is smaller with more players. */
     private var geometry = BoardGeometry.of(session.state.board)
     private var fieldSize = 0f
+    private var paintedColors: List<PieceColor> = emptyList()
     private var margin = 0f
     private var panelWidth = 0f
 
@@ -186,6 +187,7 @@ class GameView(
     /** Must be called after every change of the session. */
     fun refresh() {
         if (session.names != shownNames) updateNames()
+        if (session.gameColors != paintedColors) paintBoard()
         invalidate()
         onChange()
     }
@@ -254,6 +256,7 @@ class GameView(
 
     /** Redraws the empty board for the number of players and in the colors of the running game. A seat without a player is neutral. */
     private fun paintBoard() {
+        paintedColors = session.gameColors
         geometry = BoardGeometry.of(session.state.board)
         fieldSize = boardSize / (2 * geometry.radius)
         trackPath.rewind()

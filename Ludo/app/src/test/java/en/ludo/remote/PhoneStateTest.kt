@@ -7,14 +7,28 @@ import en.ludo.rules.Seat
 import en.ludo.rules.YARD
 import en.ludo.ui.GameSession
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhoneStateTest {
     private val yard = List(4) { YARD }
 
     /** Colors are 1 for red, 6 for blue and so on. */
-    private fun encode(session: GameSession, isBusy: Boolean = false) =
+    private fun encodeAll(session: GameSession, isBusy: Boolean = false) =
         PhoneState.encode(session, isBusy) { 0xFF000001.toInt() + it.ordinal }
+
+    private fun encode(session: GameSession, isBusy: Boolean = false) =
+        encodeAll(session, isBusy).replace(Regex(""","palette":\{[^}]*\}"""), "")
+
+    @Test
+    fun `colors to choose from are sent only in the menu`() {
+        val session = GameSession(GameRules { 1 }, savedGame = GameState(), onQuit = {})
+        val palette = encodeAll(session).substringAfter("\"palette\":")
+        assertTrue(palette, palette.startsWith("""{"RED":"#000001","ORANGE":"#000002",""") && palette.endsWith(""""BLACK":"#000009"}}"""))
+        session.ok()
+        assertFalse("palette" in encodeAll(session))
+    }
 
     @Test
     fun `follows the game and hides the result during an animation`() {

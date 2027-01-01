@@ -116,6 +116,9 @@ class GameSession(
     val gameToSave: GameState?
         get() = if (!isGameStarted || winner != null) null else passedState ?: state
 
+    /** True when there is no game to show, or a new one is being set up. */
+    val isNextGameShown: Boolean get() = menu == Menu.SETUP || gameToSave == null && winner == null
+
     init {
         if (savedGame != null) {
             val prompt = when {
@@ -163,6 +166,16 @@ class GameSession(
 
     fun rename(player: Player, name: String) {
         names = names.mapIndexed { index, old -> if (index == player.ordinal) PlayerName.clean(name) else old }
+    }
+
+    /**
+     * A color picked on a phone. Changes the running game too when that is what the phone shows.
+     * Does nothing outside the menu or when another player has the color.
+     */
+    fun chooseColor(player: Player, color: PieceColor) {
+        if (menu != Menu.MAIN && menu != Menu.SETUP) return
+        if (!isNextGameShown) gameColors = withColor(gameColors, state.playerCount, player, color) ?: return
+        chosenColors = withColor(chosenColors, playerCount, player, color) ?: chosenColors
     }
 
     /** The name asked for by onEditName was typed on the TV. Goes on to the next setting. */
@@ -245,13 +258,24 @@ class GameSession(
     /** Goes to the next color that no playing seat has. */
     private fun changeColor(seat: Seat, step: Int) {
         val taken = Seat.entries.filter { it != seat && playerOf(it, playerCount) != null }.map { chosenColors[it.ordinal] }
-        val old = chosenColors[seat.ordinal]
-        var new = old
+        var new = chosenColors[seat.ordinal]
         do {
             new = PieceColor.entries[(new.ordinal + step).mod(PieceColor.entries.size)]
         } while (new in taken)
-        // A seat that does not play now may have had the new color, so it gets the old one.
-        chosenColors = chosenColors.mapIndexed { index, color ->
+        chosenColors = swapped(chosenColors, seat, new)
+    }
+
+    /** Returns null when the player does not play or somebody else has the color. */
+    private fun withColor(colors: List<PieceColor>, count: Int, player: Player, new: PieceColor): List<PieceColor>? {
+        val seat = Seat.entries.find { playerOf(it, count) == player } ?: return null
+        val isTaken = Seat.entries.any { it != seat && playerOf(it, count) != null && colors[it.ordinal] == new }
+        return if (isTaken) null else swapped(colors, seat, new)
+    }
+
+    /** A seat that does not play now may have had the new color, so it gets the old one. */
+    private fun swapped(colors: List<PieceColor>, seat: Seat, new: PieceColor): List<PieceColor> {
+        val old = colors[seat.ordinal]
+        return colors.mapIndexed { index, color ->
             if (index == seat.ordinal) new else if (color == new) old else color
         }
     }

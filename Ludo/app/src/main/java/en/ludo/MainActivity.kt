@@ -13,6 +13,7 @@ import en.ludo.rules.Player
 import en.ludo.rules.RandomDice
 import en.ludo.ui.GameSession
 import en.ludo.ui.GameView
+import en.ludo.ui.PieceColor
 import en.ludo.ui.SoundPlayer
 
 class MainActivity : Activity() {
@@ -91,6 +92,11 @@ class MainActivity : Activity() {
         gameView.refresh()
     }
 
+    private fun recolorFromPhone(number: Int, color: PieceColor) = runOnUiThread {
+        session.chooseColor(Player.entries[number - 1], color)
+        gameView.refresh()
+    }
+
     /** Starts or stops the server when needed and sends the phones what changed in the game. */
     private fun updatePhone() {
         val isWanted = isOnScreen && session.isPhoneOn
@@ -107,7 +113,7 @@ class MainActivity : Activity() {
     private fun startPhoneServer(): PhoneServer {
         val page = resources.openRawResource(R.raw.phone).use { it.readBytes() }
         lateinit var server: PhoneServer
-        server = PhoneServer(page, phoneRoster, ::renameFromPhone) { action, version ->
+        server = PhoneServer(page, phoneRoster, ::renameFromPhone, ::recolorFromPhone) { action, version ->
             runOnUiThread {
                 // The game may have moved on before this runs.
                 if (server === phoneServer && version == server.gameVersion) gameView.pressOnPhone(action)

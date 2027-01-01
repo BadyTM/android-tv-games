@@ -321,6 +321,30 @@ class GameSessionTest {
     }
 
     @Test
+    fun `name moves with the phone to another player`() {
+        val session = GameSession(GameRules { 1 }, names = listOf("Anna", "Ben", "", "", "", ""), onQuit = {})
+        fun names() = session.names.take(4).joinToString(",")
+        session.moveName(Player.ONE, Player.THREE, "", emptyList())
+        assertEquals(",Ben,Anna,", names())
+        session.moveName(Player.THREE, Player.TWO, "", emptyList())
+        assertEquals("Replaces an old name", ",Anna,,", names())
+        session.moveName(Player.ONE, Player.TWO, "Eva", emptyList())
+        assertEquals("A default name does not move", ",Anna,,", names())
+    }
+
+    @Test
+    fun `phone without a player brings the name it remembers`() {
+        val session = GameSession(GameRules { 1 }, names = listOf("Anna", "Ben", "", "", "", ""), onQuit = {})
+        fun names() = session.names.take(4).joinToString(",")
+        session.moveName(null, Player.TWO, "Anna", emptyList())
+        assertEquals("Ben picks himself", "Anna,Ben,,", names())
+        session.moveName(null, Player.THREE, "Anna", listOf(Player.ONE))
+        assertEquals("Another Anna is playing", "Anna,Ben,Anna,", names())
+        session.moveName(null, Player.FOUR, "Ben", emptyList())
+        assertEquals("Anna,,Anna,Ben", names())
+    }
+
+    @Test
     fun `typed names become one short line`() {
         assertEquals("", PlayerName.clean(" \n\t "))
         assertEquals("abcdefghijkl", PlayerName.clean("abcdefghijklmnop"))

@@ -20,12 +20,20 @@ import kotlin.random.Random
 enum class PhoneAction { OK, LEFT, RIGHT }
 
 /**
+ * @property previous player of the phone until now, or one of the other choices of [PhoneRoster]
+ * @property name the last name used on the phone, may be empty
+ * @property taken players of the other phones
+ */
+data class PhonePick(val player: Int, val previous: Int, val name: String, val taken: List<Int>)
+
+/**
  * A tiny web server for phones on the same Wi-Fi. It serves one page, which waits for the newest
  * [publish]ed state and sends button presses back. Has no Android dependencies.
  *
  * @param page the HTML page
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
- * @param onName somebody changed the name of the player they picked. Called on a server thread.
+ * @param onPick a phone picked a player. Called on a server thread.
+ * @param onName somebody changed the name of their player. Called on a server thread.
  * @param onColor somebody picked another color for their player. Called on a server thread.
  * @param onEveryoneReady all phones are ready for the game to start. Called on a server thread.
  * @param onAction a button press of a phone that is on turn, with the [gameVersion] it was showing.
@@ -34,6 +42,7 @@ enum class PhoneAction { OK, LEFT, RIGHT }
 class PhoneServer(
     private val page: ByteArray,
     private val roster: PhoneRoster,
+    private val onPick: (PhonePick) -> Unit,
     private val onName: (player: Int, name: String) -> Unit,
     private val onColor: (player: Int, color: PieceColor) -> Unit,
     private val onEveryoneReady: () -> Unit,
@@ -170,12 +179,17 @@ class PhoneServer(
         val player = request.number("p") ?: return Response("400 Bad Request")
         val hasName = "name" in request.query
         val name = request.text("name") ?: return Response("400 Bad Request")
-        synchronized(lock) {
+        val pick = synchronized(lock) {
+            val previous = roster.choiceOf(id)
             if (!roster.join(id, player)) return Response("409 Conflict")
             notifyPhones()
+            PhonePick(player, previous, name, roster.takenFor(id))
         }
-        // Without one the player keeps the name from the last game, an empty one removes it.
-        if (hasName && player in PhoneRoster.PLAYERS) onName(player, name)
+        when {
+            player !in PhoneRoster.PLAYERS -> Unit
+            player != pick.previous -> onPick(pick)
+            hasName -> onName(player, name) // An empty one removes it.
+        }
         return Response("200 OK")
     }
 

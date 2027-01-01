@@ -5,6 +5,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.window.OnBackInvokedDispatcher
+import en.ludo.remote.PhonePick
 import en.ludo.remote.PhoneRoster
 import en.ludo.remote.PhoneServer
 import en.ludo.remote.PhoneState
@@ -87,6 +88,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun pickFromPhone(pick: PhonePick) = runOnUiThread {
+        fun player(number: Int) = Player.entries.getOrNull(number - 1)
+        player(pick.player)?.let { session.moveName(player(pick.previous), it, pick.name, pick.taken.mapNotNull(::player)) }
+        gameView.refresh()
+    }
+
     private fun renameFromPhone(number: Int, name: String) = runOnUiThread {
         session.rename(Player.entries[number - 1], name)
         gameView.refresh()
@@ -120,7 +127,7 @@ class MainActivity : Activity() {
     private fun startPhoneServer(): PhoneServer {
         val page = resources.openRawResource(R.raw.phone).use { it.readBytes() }
         lateinit var server: PhoneServer
-        server = PhoneServer(page, phoneRoster, ::renameFromPhone, ::recolorFromPhone, ::startFromPhones) { action, version ->
+        server = PhoneServer(page, phoneRoster, ::pickFromPhone, ::renameFromPhone, ::recolorFromPhone, ::startFromPhones) { action, version ->
             runOnUiThread {
                 // The game may have moved on before this runs.
                 if (server === phoneServer && version == server.gameVersion) gameView.pressOnPhone(action)

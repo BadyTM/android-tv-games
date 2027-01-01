@@ -19,9 +19,10 @@ class PhoneServerTest {
     private val presses = CopyOnWriteArrayList<Pair<PhoneAction, Int>>()
     private val names = CopyOnWriteArrayList<Pair<Int, String>>()
     private val colors = CopyOnWriteArrayList<Pair<Int, PieceColor>>()
+    private val picks = CopyOnWriteArrayList<PhonePick>()
     private val starts = AtomicInteger()
     private val server = PhoneServer(
-        "<p>page</p>".toByteArray(), PhoneRoster(), { player, name -> names += player to name },
+        "<p>page</p>".toByteArray(), PhoneRoster(), { picks += it }, { player, name -> names += player to name },
         { player, color -> colors += player to color },
         { starts.incrementAndGet() },
     ) { action, version -> presses += action to version }
@@ -97,15 +98,26 @@ class PhoneServerTest {
     }
 
     @Test
-    fun `name comes with the player, but never for a taken one`() {
-        assertTrue(send("POST /join?p=2&name=Ji%C5%99%C3%AD%20%26%20Eva", headers(ANNA)).startsWith("HTTP/1.1 200"))
+    fun `picking a player tells who it was before and only its phone renames it`() {
+        send("POST /join?p=2&name=Ji%C5%99%C3%AD%20%26%20Eva", headers(ANNA))
         assertTrue(send("POST /join?p=2&name=Ben", headers(BEN)).startsWith("HTTP/1.1 409"))
-        assertTrue(send("POST /join?p=1", headers(BEN)).startsWith("HTTP/1.1 200"))
-        assertTrue(send("POST /join?p=9&name=Ben", headers(BEN)).startsWith("HTTP/1.1 200"))
-        assertTrue(send("POST /join?p=1&name=%zz", headers(BEN)).startsWith("HTTP/1.1 400"))
-        assertEquals(listOf(2 to "Ji\u0159\u00ed & Eva"), names)
-        assertTrue("Removes the name", send("POST /join?p=2&name=", headers(ANNA)).startsWith("HTTP/1.1 200"))
-        assertEquals(2 to "", names.last())
+        send("POST /join?p=9&name=Ben", headers(BEN))
+        send("POST /join?p=3&name=Ben", headers(BEN))
+        send("POST /join?p=1&name=Anna", headers(ANNA))
+        assertTrue(send("POST /join?p=1&name=%zz", headers(ANNA)).startsWith("HTTP/1.1 400"))
+        assertEquals(
+            listOf(
+                PhonePick(2, PhoneRoster.NOBODY, "Ji\u0159\u00ed & Eva", emptyList()),
+                PhonePick(3, PhoneRoster.REST, "Ben", listOf(2)),
+                PhonePick(1, 2, "Anna", listOf(3)),
+            ),
+            picks,
+        )
+        assertTrue(names.isEmpty())
+        send("POST /join?p=1", headers(ANNA))
+        send("POST /join?p=1&name=Ann", headers(ANNA))
+        send("POST /join?p=1&name=", headers(ANNA))
+        assertEquals(listOf(1 to "Ann", 1 to ""), names)
     }
 
     @Test

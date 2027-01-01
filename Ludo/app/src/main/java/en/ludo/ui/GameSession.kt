@@ -168,6 +168,28 @@ class GameSession(
         names = names.mapIndexed { index, old -> if (index == player.ordinal) PlayerName.clean(name) else old }
     }
 
+    /**
+     * A phone picked the player [to] and takes its name along, so nobody is left with a name twice.
+     *
+     * @param from the player the phone had until now, or null
+     * @param remembered the last name used on the phone. Without [from] it is used when [to] has none.
+     * @param taken players of other phones, who keep their names
+     */
+    fun moveName(from: Player?, to: Player, remembered: String, taken: List<Player>) {
+        val name = if (from != null) names[from.ordinal] else PlayerName.clean(remembered)
+        if (name.isEmpty() || from == null && names[to.ordinal].isNotEmpty()) return
+        names = names.mapIndexed { index, old ->
+            val player = Player.entries[index]
+            when {
+                player == to -> name
+                player == from -> ""
+                // The same person before the game was restarted.
+                from == null && old == name && player !in taken -> ""
+                else -> old
+            }
+        }
+    }
+
     /** What [startWhenReady] would do: go on with the unfinished game, or start a new one. */
     val continuesWhenReady: Boolean get() = menu == Menu.MAIN && gameToSave != null
 

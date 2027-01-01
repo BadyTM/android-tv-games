@@ -189,6 +189,7 @@ function show() {
       ok: ready ? "Waiting for others" : "Ready",
       ready,
     });
+    if (you !== REST && s.players[you - 1].name) store("ludo-name", s.players[you - 1].name);
     if (you !== REST) Object.assign(view, { name: s.players[you - 1].name, colors: colorButtons(s, you) });
   } else if (s.screen === "WON") {
     Object.assign(view, { title: s.player === you ? "You win!" : nameOf(s.player) + " wins!", hint: "Start a new game on the TV" });
@@ -220,7 +221,7 @@ function showPlayers() {
   const row = (player, color, name, isTaken) =>
     `<button data-player="${player}" ${isTaken ? "disabled" : ""}>${pawn(color)}<span>${name}</span>${isTaken ? "<small>Taken</small>" : ""}</button>`;
   const rows = s.players.map((player, i) => row(i + 1, player.color, escape(nameOf(i + 1)), taken.includes(i + 1)));
-  draw({ title: "Who are you?", name: load("ludo-name"), players: rows.join("") + row(REST, "#C4B393", "Everyone without a phone", false) });
+  draw({ title: "Who are you?", players: rows.join("") + row(REST, "#C4B393", "Everyone without a phone", false) });
 }
 
 function offline(title) {
@@ -258,18 +259,16 @@ async function listen() {
   }
 }
 
-async function join(player, name) {
-  await request("/join?p=" + player + (name === null ? "" : "&name=" + encodeURIComponent(name)), "POST", 4000);
-  if (name !== null) store("ludo-name", name);
-  isTyping = false;
-}
-
 /** Before a game, with a player already picked. */
 const isOnReadyScreen = () => news && news.s.screen === "MENU" && $("players").hidden;
 
 /** An empty name gives back Player 1 and so on. */
 async function saveName() {
-  if (isTyping && isOnReadyScreen() && news.you !== REST) await join(news.you, $("name").value.trim());
+  if (!isTyping || !isOnReadyScreen() || news.you === REST) return;
+  const name = $("name").value.trim();
+  await request("/join?p=" + news.you + "&name=" + encodeURIComponent(name), "POST", 4000);
+  store("ludo-name", name);
+  isTyping = false;
 }
 
 async function toggleReady() {
@@ -294,9 +293,9 @@ $("players").onclick = async event => {
   if (!button) return;
   // When somebody else was faster, the next answer shows the player as taken.
   try {
-    const name = $("name").value.trim();
-    // Without a name the player keeps the one from the last game.
-    await join(button.dataset.player, name || null);
+    // The TV moves the name from the previous player. The remembered one is for a phone without a player.
+    const isNew = Number(button.dataset.player) !== news.you;
+    await request("/join?p=" + button.dataset.player + (isNew ? "&name=" + encodeURIComponent(load("ludo-name")) : ""), "POST", 4000);
     isPicking = false;
   } catch { }
 };

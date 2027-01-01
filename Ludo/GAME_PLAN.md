@@ -55,7 +55,8 @@ Defaults to start with. Change them here first, then in code and tests.
 - A phone that was locked or reloaded stays the same player. When it is away for
   25 seconds, another phone can take its place.
 - New game first opens a setup screen: number of players, their colors (Left / Right)
-  and names (OK), then play. Names and colors can be set on the phones too, whenever a menu is open. An
+  and names (OK), then play. Names and colors can be set on the phones too, whenever a menu is open.
+  A phone that changes its player takes the name along. An
   unfinished game is kept until play is pressed.
 - Back: opens the main menu, from the game and from the win screen. On the setup
   screen it goes one step back, in the main menu it quits.

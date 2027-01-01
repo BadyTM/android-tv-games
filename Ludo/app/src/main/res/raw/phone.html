@@ -99,6 +99,7 @@ const id = loadId();
 let news = null;      // The last answer of the TV.
 let isPicking = false; // Changing the player.
 let wasMine = false;
+let isTyping = false; // The name was changed but not sent yet.
 let poll = null;
 
 function store(key, value) {
@@ -128,11 +129,14 @@ function pawn(color) {
 }
 
 /** Fills in the screen. Everything that is not named is hidden. */
-function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", waiting = false }) {
+function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", name = null, waiting = false }) {
   if ($("who").dataset.html !== who) $("who").innerHTML = $("who").dataset.html = who;
   // Redrawn only when it changes, so that a tap is never lost.
   if ($("players").dataset.html !== players) $("players").innerHTML = $("players").dataset.html = players;
-  $("players").hidden = $("name").hidden = !players;
+  $("players").hidden = !players;
+  $("name").hidden = name === null;
+  // Never changes under the fingers of somebody who is typing.
+  if (name !== null && !isTyping) $("name").value = name;
   $("title").textContent = title;
   $("hint").textContent = hint;
   $("hint").hidden = !!players && !hint;
@@ -169,6 +173,7 @@ function show() {
     Object.assign(view, { hint: "Watch the TV", die: 0, waiting: true });
   } else if (s.screen === "MENU") {
     Object.assign(view, { title: "Ready", hint: "Start or continue the game on the TV" });
+    if (you !== REST) Object.assign(view, { name: s.players[you - 1].name, ok: isTyping ? "Save name" : "" });
   } else if (s.screen === "WON") {
     Object.assign(view, { title: s.player === you ? "You win!" : nameOf(s.player) + " wins!", hint: "Start a new game on the TV" });
   } else if (!mine) {
@@ -179,7 +184,7 @@ function show() {
   }
   draw(view);
 
-  const isMyTurn = mine && !isBusy && !!ok;
+  const isMyTurn = mine && !!ok;
   if (isMyTurn && !wasMine && navigator.vibrate) navigator.vibrate(120);
   if (!isBusy) wasMine = isMyTurn;
 }
@@ -189,7 +194,7 @@ function showPlayers() {
   const row = (player, color, name, isTaken) =>
     `<button data-player="${player}" ${isTaken ? "disabled" : ""}>${pawn(color)}<span>${name}</span>${isTaken ? "<small>Taken</small>" : ""}</button>`;
   const rows = s.players.map((player, i) => row(i + 1, player.color, escape(nameOf(i + 1)), taken.includes(i + 1)));
-  draw({ title: "Who are you?", players: rows.join("") + row(REST, "#C4B393", "Everyone without a phone", false) });
+  draw({ title: "Who are you?", name: load("ludo-name"), players: rows.join("") + row(REST, "#C4B393", "Everyone without a phone", false) });
 }
 
 function offline(title) {
@@ -227,6 +232,18 @@ async function listen() {
   }
 }
 
+async function join(player, name) {
+  await request("/join?p=" + player + (name === null ? "" : "&name=" + encodeURIComponent(name)), "POST", 4000);
+  if (name !== null) store("ludo-name", name);
+  isTyping = false;
+}
+
+/** On the Ready screen. An empty name gives back Player 1 and so on. */
+function saveName() {
+  $("name").blur();
+  join(news.you, $("name").value.trim()).catch(() => {}); // The button stays for another try.
+}
+
 function press(action) {
   // The number of the shown state lets the TV ignore a second tap on something that has already changed.
   if (news) request("/press?a=" + action + "&g=" + news.g, "POST", 4000).catch(() => {});
@@ -234,24 +251,27 @@ function press(action) {
 
 $("left").onclick = () => press("LEFT");
 $("right").onclick = () => press("RIGHT");
-$("ok").onclick = () => press("OK");
-$("change").onclick = () => { isPicking = true; if (news) show(); };
+$("ok").onclick = () => news && news.s.screen === "MENU" ? saveName() : press("OK");
+$("change").onclick = () => { isPicking = true; isTyping = false; if (news) show(); };
 $("players").onclick = async event => {
   const button = event.target.closest("button");
   if (!button) return;
   // When somebody else was faster, the next answer shows the player as taken.
   try {
     const name = $("name").value.trim();
-    store("ludo-name", name);
-    await request("/join?p=" + button.dataset.player + "&name=" + encodeURIComponent(name), "POST", 4000);
+    // Without a name the player keeps the one from the last game.
+    await join(button.dataset.player, name || null);
     isPicking = false;
   } catch { }
 };
 // A phone that was locked may still be waiting for an answer that never comes.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && poll) poll.abort(); });
 
-$("name").value = load("ludo-name");
-$("name").onkeydown = event => { if (event.key === "Enter") event.target.blur(); };
+$("name").oninput = () => { isTyping = true; if (news) show(); };
+$("name").onkeydown = event => {
+  if (event.key !== "Enter") return;
+  if (news && news.s.screen === "MENU" && $("players").hidden) saveName(); else event.target.blur();
+};
 offline("Connecting…");
 listen();
 </script>

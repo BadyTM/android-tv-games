@@ -24,7 +24,7 @@ enum class PhoneAction { OK, LEFT, RIGHT }
  *
  * @param page the HTML page
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
- * @param onName somebody typed a name for the player they picked. Called on a server thread.
+ * @param onName somebody changed the name of the player they picked. Called on a server thread.
  * @param onAction a button press of a phone that is on turn, with the [gameVersion] it was showing.
  * Called on a server thread.
  */
@@ -156,13 +156,14 @@ class PhoneServer(
 
     private fun join(id: String, request: HttpRequest): Response {
         val player = request.number("p") ?: return Response("400 Bad Request")
+        val hasName = "name" in request.query
         val name = request.text("name") ?: return Response("400 Bad Request")
         synchronized(lock) {
             if (!roster.join(id, player)) return Response("409 Conflict")
             notifyPhones()
         }
-        // Without a name the player keeps the one from the last game.
-        if (name.isNotBlank() && player in PhoneRoster.PLAYERS) onName(player, name)
+        // Without one the player keeps the name from the last game, an empty one removes it.
+        if (hasName && player in PhoneRoster.PLAYERS) onName(player, name)
         return Response("200 OK")
     }
 

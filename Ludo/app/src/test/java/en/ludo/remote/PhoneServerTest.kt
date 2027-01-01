@@ -94,10 +94,12 @@ class PhoneServerTest {
     fun `name comes with the player, but never for a taken one`() {
         assertTrue(send("POST /join?p=2&name=Ji%C5%99%C3%AD%20%26%20Eva", headers(ANNA)).startsWith("HTTP/1.1 200"))
         assertTrue(send("POST /join?p=2&name=Ben", headers(BEN)).startsWith("HTTP/1.1 409"))
-        assertTrue(send("POST /join?p=1&name=", headers(BEN)).startsWith("HTTP/1.1 200"))
+        assertTrue(send("POST /join?p=1", headers(BEN)).startsWith("HTTP/1.1 200"))
         assertTrue(send("POST /join?p=9&name=Ben", headers(BEN)).startsWith("HTTP/1.1 200"))
         assertTrue(send("POST /join?p=1&name=%zz", headers(BEN)).startsWith("HTTP/1.1 400"))
         assertEquals(listOf(2 to "Ji\u0159\u00ed & Eva"), names)
+        assertTrue("Removes the name", send("POST /join?p=2&name=", headers(ANNA)).startsWith("HTTP/1.1 200"))
+        assertEquals(2 to "", names.last())
     }
 
     @Test

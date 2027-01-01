@@ -86,7 +86,7 @@ the phone, no internet, no extra libraries.
 
 Trial version:
 - [x] One phone can roll, pick a piece and pass for whoever is on turn
-- [ ] Tried with a real phone and the stick
+- [x] Tried with a real phone and the stick
 
 Only if the trial is good:
 - Every phone picks its player, others only watch whose turn it is

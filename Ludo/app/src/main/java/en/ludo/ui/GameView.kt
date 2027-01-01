@@ -8,6 +8,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -42,7 +44,10 @@ class GameView(
     private val fieldPaint = fillPaint(context.getColor(R.color.field))
     private val panelPaint = fillPaint(context.getColor(R.color.panel))
     private val dimPaint = fillPaint(context.getColor(R.color.dim))
-    private val targetPaint = fillPaint(context.getColor(R.color.target))
+    private val highlightColor = context.getColor(R.color.highlight)
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val highlightPaint = strokePaint(highlightColor)
+    private val highlightEdgePaint = strokePaint(context.getColor(R.color.line))
     private val ghostPaint = fillPaint(Color.TRANSPARENT)
     private val inkPaint = fillPaint(context.getColor(R.color.line))
     private val palettePaints = PieceColor.entries.map { fillPaint(context.getColor(it.colorRes)) }
@@ -178,6 +183,9 @@ class GameView(
         trackPaint.strokeWidth = cellSize * 0.08f
         outlinePaint.strokeWidth = cellSize * 0.05f
         lightLinePaint.strokeWidth = cellSize * 0.06f
+        highlightPaint.strokeWidth = cellSize * 0.2f
+        highlightEdgePaint.strokeWidth = cellSize * 0.28f
+        if (cellSize > 0) glowPaint.shader = glow()
         titlePaint.textSize = cellSize * 0.65f
         textPaint.textSize = cellSize * 0.5f
         darkSmallTextPaint.textSize = cellSize * 0.5f
@@ -204,6 +212,17 @@ class GameView(
         val bitmap = boardBitmap ?: return
         bitmap.eraseColor(Color.TRANSPARENT)
         drawBoard(Canvas(bitmap))
+    }
+
+    /** Light around a field centered on 0,0. The field itself stays clear. */
+    private fun glow(): Shader {
+        val transparent = highlightColor and 0xFFFFFF
+        return RadialGradient(
+            0f, 0f, cellSize * GLOW_RADIUS,
+            intArrayOf(transparent, transparent, highlightColor, highlightColor, transparent),
+            floatArrayOf(0f, FIELD_RADIUS / GLOW_RADIUS, FIELD_RADIUS / GLOW_RADIUS, 0.68f, 1f),
+            Shader.TileMode.CLAMP,
+        )
     }
 
     private fun buildPawn() {
@@ -303,29 +322,30 @@ class GameView(
     }
 
     /**
-     * A bright ring with a faded pawn where the selected piece would land. Drawn under the pieces,
-     * so an opponent that would be captured stays visible inside the ring.
+     * A glow with a faded pawn where the selected piece would land. Drawn under the pieces,
+     * so an opponent that would be captured stays visible in the glow.
      */
     private fun drawTarget(canvas: Canvas, state: GameState, selected: Move) {
         val target = BoardGeometry.cellOf(state.current, selected.piece, selected.to)
-        val x = centerX(target)
-        val y = centerY(target)
-        canvas.drawCircle(x, y, cellSize * TARGET_EDGE_RADIUS, inkPaint)
-        canvas.drawCircle(x, y, cellSize * TARGET_RADIUS, targetPaint)
-        canvas.drawCircle(x, y, cellSize * PIECE_BASE_RADIUS, fieldPaint)
         ghostPaint.color = seatPaints[state.current.ordinal].color
         ghostPaint.alpha = GHOST_ALPHA
         canvas.save()
-        canvas.translate(x, y)
+        canvas.translate(centerX(target), centerY(target))
+        canvas.drawCircle(0f, 0f, cellSize * GLOW_RADIUS, glowPaint)
+        canvas.drawCircle(0f, 0f, cellSize * PIECE_BASE_RADIUS, fieldPaint)
         canvas.drawPath(pawnPath, ghostPaint)
         canvas.restore()
     }
 
-    /** The selected piece gets a dark disc and a bigger pawn. */
+    /** The selected piece is bigger and has a bright outline along its shape. */
     private fun drawSelectedPiece(canvas: Canvas, state: GameState, selected: Move) {
         val from = BoardGeometry.cellOf(state.current, selected.piece, selected.from)
-        canvas.drawCircle(centerX(from), centerY(from), cellSize * SELECTED_DISC_RADIUS, inkPaint)
-        canvas.drawCircle(centerX(from), centerY(from), cellSize * SELECTION_RADIUS, fieldPaint)
+        canvas.save()
+        canvas.translate(centerX(from), centerY(from))
+        canvas.scale(SELECTED_SCALE, SELECTED_SCALE)
+        canvas.drawPath(pawnPath, highlightEdgePaint)
+        canvas.drawPath(pawnPath, highlightPaint)
+        canvas.restore()
         drawPawn(canvas, centerX(from), centerY(from), SELECTED_SCALE, seatPaints[state.current.ordinal])
     }
 
@@ -544,11 +564,8 @@ class GameView(
         const val FIELD_RADIUS = 0.4f
         const val RING_HOLE_RADIUS = 0.24f
         const val PIECE_BASE_RADIUS = 0.33f
-        const val TARGET_EDGE_RADIUS = 0.68f
-        const val TARGET_RADIUS = 0.61f
+        const val GLOW_RADIUS = 0.72f
         const val GHOST_ALPHA = 130
-        const val SELECTION_RADIUS = 0.46f
-        const val SELECTED_DISC_RADIUS = 0.6f
 
         const val HOP_HEIGHT = 0.35f
 

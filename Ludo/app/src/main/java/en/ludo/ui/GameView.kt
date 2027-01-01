@@ -15,6 +15,8 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import en.ludo.R
+import en.ludo.remote.PhoneAction
+import en.ludo.remote.PhoneState
 import en.ludo.rules.FIRST_HOME
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
@@ -35,6 +37,7 @@ class GameView(
     context: Context,
     private val session: GameSession,
     private val sounds: SoundPlayer,
+    private val onChange: () -> Unit,
 ) : View(context) {
 
     private val animation = GameAnimation(::playSound)
@@ -83,7 +86,18 @@ class GameView(
     private val playersTexts = PLAYER_COUNTS.map { context.getString(R.string.menu_players, it) }
     private val soundOnText = context.getString(R.string.menu_sound_on)
     private val soundOffText = context.getString(R.string.menu_sound_off)
+    private val phoneOnText = context.getString(R.string.menu_phone_on)
+    private val phoneOffText = context.getString(R.string.menu_phone_off)
+    private val phoneHintText = context.getString(R.string.phone_hint)
+    private val noNetworkText = context.getString(R.string.phone_no_network)
     private val appName = context.getString(R.string.app_name)
+
+    /** Where to open the page on the phone, or null when it is not available. */
+    var phoneAddress: String? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     /** The empty board, drawn once so that animations stay cheap on a weak GPU. */
     private var boardBitmap: Bitmap? = null
@@ -111,20 +125,20 @@ class GameView(
         val skipsToWinScreen = animation.isRunning && session.menu == Menu.END
         animation.finish()
         if (!skipsToWinScreen) session.back()
-        invalidate()
+        refresh()
     }
 
     fun showMainMenu() {
         animation.finish()
         session.showMainMenu()
-        invalidate()
+        refresh()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (animation.isRunning && isGameKey(keyCode)) {
             // The press only skips the animation, so that nobody confirms what they have not seen.
             if (event.repeatCount == 0) animation.finish()
-            invalidate()
+            refresh()
             return true
         }
         val wasSoundOn = session.isSoundOn
@@ -139,8 +153,30 @@ class GameView(
             else -> return super.onKeyDown(keyCode, event)
         }
         if (session.isSoundOn && !wasSoundOn) playSound(Sound.HOME)
-        invalidate()
+        refresh()
         return true
+    }
+
+    /** A button on the phone. It only plays, menus belong to the remote. */
+    fun pressOnPhone(action: PhoneAction) {
+        if (animation.isRunning || session.isMenuOpen) return
+        when (action) {
+            PhoneAction.OK -> pressOk()
+            PhoneAction.LEFT -> session.left()
+            PhoneAction.RIGHT -> session.right()
+        }
+        refresh()
+    }
+
+    /** What the phone should show now. */
+    fun phoneState(): String {
+        val seat = (session.winner?.let { winner -> SEATS.first { session.state.playerOf(it) == winner } }) ?: session.state.current
+        return PhoneState.encode(session, animation.isRunning, seatPaints[seat.ordinal].color)
+    }
+
+    private fun refresh() {
+        invalidate()
+        onChange()
     }
 
     private fun isGameKey(keyCode: Int): Boolean = when (keyCode) {
@@ -161,7 +197,7 @@ class GameView(
     private fun tick() {
         if (!animation.isRunning) return
         animation.update(SystemClock.uptimeMillis())
-        invalidate()
+        if (animation.isRunning) invalidate() else refresh()
         if (animation.isRunning) postOnAnimation(animationTick)
     }
 
@@ -520,11 +556,28 @@ class GameView(
             } else {
                 drawColorItem(canvas, seat, center, top + itemHeight / 2, isSelected)
             }
-            if (isSelected && (seat != null || item == MenuItem.PLAYERS || item == MenuItem.SOUND)) {
+            if (isSelected && (seat != null || item == MenuItem.PLAYERS || item == MenuItem.SOUND || item == MenuItem.PHONE)) {
                 canvas.drawText("◀", center - half + cellSize * 0.6f, baseline, darkTextPaint)
                 canvas.drawText("▶", center + half - cellSize * 0.6f, baseline, darkTextPaint)
             }
             top += step
+        }
+        if (session.menu == Menu.MAIN && session.isPhoneOn) drawPhoneAddress(canvas, center - halfWidth * 1.15f)
+    }
+
+    /** Between the left margin and the menu. */
+    private fun drawPhoneAddress(canvas: Canvas, menuLeft: Float) {
+        val center = (margin + menuLeft) / 2
+        val y = height / 2f
+        val half = (menuLeft - margin) / 2 - cellSize * 0.2f
+        val corner = cellSize * 0.4f
+        canvas.drawRoundRect(center - half, y - cellSize * 1.2f, center + half, y + cellSize, corner, corner, panelPaint)
+        val address = phoneAddress
+        if (address == null) {
+            canvas.drawText(noNetworkText, center, y, textPaint)
+        } else {
+            canvas.drawText(phoneHintText, center, y - cellSize * 0.4f, textPaint)
+            canvas.drawText(address, center, y + cellSize * 0.5f, titlePaint)
         }
     }
 
@@ -547,6 +600,7 @@ class GameView(
         MenuItem.PLAYERS -> playersTexts[session.playerCount - PLAYER_COUNTS.first]
         MenuItem.PLAY -> playText
         MenuItem.SOUND -> if (session.isSoundOn) soundOnText else soundOffText
+        MenuItem.PHONE -> if (session.isPhoneOn) phoneOnText else phoneOffText
         MenuItem.MAIN_MENU -> mainMenuText
         MenuItem.QUIT -> quitText
     }

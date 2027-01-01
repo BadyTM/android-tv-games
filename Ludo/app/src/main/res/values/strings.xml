@@ -35,6 +35,10 @@
     <string name="menu_play">Play</string>
     <string name="menu_sound_on">Sound: on</string>
     <string name="menu_sound_off">Sound: off</string>
+    <string name="menu_phone_on">Phone: on</string>
+    <string name="menu_phone_off">Phone: off</string>
+    <string name="phone_hint">Open on your phone</string>
+    <string name="phone_no_network">No Wi-Fi for the phone</string>
     <string name="menu_main">Main menu</string>
     <string name="menu_quit">Quit</string>
 </resources>

@@ -16,6 +16,8 @@ class GameStorage(context: Context) {
 
     fun loadSoundOn(): Boolean = preferences.getBoolean(KEY_SOUND, true)
 
+    fun loadPhoneOn(): Boolean = preferences.getBoolean(KEY_PHONE, false)
+
     fun loadPlayerCount(): Int =
         preferences.getInt(KEY_PLAYERS, PLAYER_COUNTS.first).coerceIn(PLAYER_COUNTS)
 
@@ -38,6 +40,7 @@ class GameStorage(context: Context) {
             .putString(KEY_GAME_COLORS, encode(session.gameColors))
             .putString(KEY_CHOSEN_COLORS, encode(session.chosenColors))
             .putBoolean(KEY_SOUND, session.isSoundOn)
+            .putBoolean(KEY_PHONE, session.isPhoneOn)
             .putInt(KEY_PLAYERS, session.playerCount)
             .apply()
     }
@@ -47,6 +50,7 @@ class GameStorage(context: Context) {
     private companion object {
         const val KEY_GAME = "game"
         const val KEY_SOUND = "sound"
+        const val KEY_PHONE = "phone"
         const val KEY_PLAYERS = "players"
         const val KEY_GAME_COLORS = "game_colors"
         const val KEY_CHOSEN_COLORS = "chosen_colors"

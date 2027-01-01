@@ -27,6 +27,7 @@ enum class MenuItem(val seat: Seat? = null) {
     COLOR_D(Seat.D),
     PLAY,
     SOUND,
+    PHONE,
     MAIN_MENU,
     QUIT,
 }
@@ -40,11 +41,16 @@ class GameSession(
     savedGame: GameState? = null,
     savedColors: List<PieceColor> = PieceColor.DEFAULTS,
     isSoundOn: Boolean = true,
+    isPhoneOn: Boolean = false,
     playerCount: Int = PLAYER_COUNTS.first,
     chosenColors: List<PieceColor> = PieceColor.DEFAULTS,
     private val onQuit: () -> Unit,
 ) {
     var isSoundOn = isSoundOn
+        private set
+
+    /** True when a phone may roll and move pieces too. */
+    var isPhoneOn = isPhoneOn
         private set
 
     /** Used for the next new game. The running one keeps its own number. */
@@ -208,6 +214,7 @@ class GameSession(
                 openMenu(Menu.SETUP)
             }
             MenuItem.SOUND -> isSoundOn = !isSoundOn
+            MenuItem.PHONE -> isPhoneOn = !isPhoneOn
             else -> menuItems[selectedMenuIndex].seat?.let { changeColor(it, step) }
         }
     }
@@ -247,7 +254,7 @@ class GameSession(
                 gameColors = chosenColors
                 show(GameState(playerCount = playerCount), Prompt.ROLL)
             }
-            MenuItem.SOUND -> changeSetting(1)
+            MenuItem.SOUND, MenuItem.PHONE -> changeSetting(1)
             MenuItem.MAIN_MENU -> openMenu(Menu.MAIN)
             MenuItem.QUIT -> onQuit()
         }
@@ -271,7 +278,7 @@ class GameSession(
     private companion object {
         fun randomFace(): Int = Random.nextInt(1, DIE_MAX + 1)
 
-        val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
+        val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.PHONE, MenuItem.QUIT)
         val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.MAIN_MENU)
     }
 }

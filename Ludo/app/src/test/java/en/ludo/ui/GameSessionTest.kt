@@ -135,7 +135,7 @@ class GameSessionTest {
     fun `app opens in the main menu without a game to continue`() {
         val session = GameSession(GameRules { 1 }, onQuit = { quits++ })
         assertEquals(Menu.MAIN, session.menu)
-        assertEquals(listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT), session.menuItems)
+        assertEquals(listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.PHONE, MenuItem.QUIT), session.menuItems)
         assertNull(session.gameToSave)
         session.choose(MenuItem.QUIT)
         assertEquals(1, quits)
@@ -242,6 +242,17 @@ class GameSessionTest {
         assertTrue(session.isMenuOpen)
         session.ok()
         assertTrue(session.isSoundOn)
+    }
+
+    @Test
+    fun `phone is off until turned on in the menu`() {
+        val session = GameSession(GameRules { 1 }, onQuit = {})
+        assertFalse(session.isPhoneOn)
+        session.choose(MenuItem.PHONE)
+        assertTrue(session.isPhoneOn)
+        assertTrue(session.isMenuOpen)
+        session.left()
+        assertFalse(session.isPhoneOn)
     }
 
     @Test

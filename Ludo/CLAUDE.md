@@ -20,9 +20,11 @@ Sources in `app/src/main/java/en/ludo/`:
 - `ui/`: `GameSession` (what each button does, menus, no `android.*` imports),
   `GameAnimation` (timing, which sound when, also pure Kotlin), `GameView`
   (drawing, key input), `SoundPlayer`, board geometry.
-- `GameStorage`: unfinished game, sound, player count and colors in `SharedPreferences`.
+- `remote/`: `PhoneServer` (small web server for a phone on the same Wi-Fi) and
+  `PhoneState` (what the phone shows). Pure Kotlin. The page is `res/raw/phone.html`.
+- `GameStorage`: unfinished game, sound, phone, player count and colors in `SharedPreferences`.
 - `res/raw/`: original sounds synthesized for this game, no third-party audio.
-- `MainActivity`: only hosts the view and handles the lifecycle.
+- `MainActivity`: hosts the view, handles the lifecycle and runs the phone server.
 
 `rules/` knows only seats A to D. Their colors (`PieceColor`) belong to `ui/`.
 

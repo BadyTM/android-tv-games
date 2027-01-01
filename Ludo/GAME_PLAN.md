@@ -41,7 +41,9 @@ Defaults to start with. Change them here first, then in code and tests.
 - OK, Left or Right during an animation only skips it.
 - Up / Down: move in a menu. Left / Right: change the selected setting.
 - The app always opens in the main menu: continue (only with an unfinished
-  game), new game, sound, quit.
+  game), new game, sound, phone, quit.
+- Phone: when turned on in the menu, a phone on the same Wi-Fi can open the
+  address shown on the TV and roll, pick a piece and pass. The remote keeps working.
 - New game first opens a setup screen: number of players, their colors, then play. An
   unfinished game is kept until play is pressed.
 - Back: opens the main menu, from the game and from the win screen. On the setup
@@ -72,11 +74,24 @@ Defaults to start with. Change them here first, then in code and tests.
 - [x] Save on pause and resume after restart
 - [x] Main menu, 2 to 4 players
 
-### Phase 4: optional twists, only when Mirek asks (current)
+### Phase 4: optional twists, only when Mirek asks
 - [x] Choosing player colors on the setup screen
 - Two dice and a choice of which piece uses which
 - Special fields: shield, swap places, extra roll
 - Short mode with fewer pieces
 
+### Phase 5: phones as controllers (current)
+Over the home Wi-Fi, with a web page served by the game. Nothing to install on
+the phone, no internet, no extra libraries.
+
+Trial version:
+- [x] One phone can roll, pick a piece and pass for whoever is on turn
+- [ ] Tried with a real phone and the stick
+
+Only if the trial is good:
+- Every phone picks its player, others only watch whose turn it is
+- QR code instead of typing the address
+- Android 17 TVs need the local network permission. The stick has Android 14
+
 ## Not doing
-Online play, accounts, AI opponents, phone controllers, store release.
+Online play, accounts, AI opponents, store release.

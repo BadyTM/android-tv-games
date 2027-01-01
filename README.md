@@ -7,7 +7,7 @@ with just the TV remote. A hobby project I work on in my free time.
 
 | Game | Description | Status |
 |---|---|---|
-| [Ludo](Ludo) | Ludo-style board game for two to four players sharing one remote | Playable, in development |
+| [Ludo](Ludo) | Ludo-style board game for two to four players sharing one remote | Finished |
 
 ## Tech
 

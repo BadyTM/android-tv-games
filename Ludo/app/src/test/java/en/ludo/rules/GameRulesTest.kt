@@ -281,11 +281,23 @@ class GameRulesTest {
     }
 
     @Test
+    fun `home has as many fields as there are pieces`() {
+        fun game(vararg a: Int) = GameState(listOf(a.toList()) + List(3) { List(a.size) { YARD } })
+        assertEquals(listOf(40, 41, 42, 43), PIECE_COUNTS.map { Board.of(2, it).lastHome })
+        assertEquals("Behind the only home field", C, game(38).roll(3).current)
+        assertEquals(Player.ONE, game(38).roll(2).move(0).winner)
+        val first = game(38, 5).roll(3).move(0)
+        assertNull(first.winner)
+        assertEquals(C, first.current)
+        assertEquals(Player.ONE, game(41, 39).roll(1).move(1).winner)
+    }
+
+    @Test
     fun `random games always finish and never stack pieces`() {
         repeat(100) { seed ->
             val random = Random(seed)
             val rules = GameRules(RandomDice(random))
-            var game = GameState.newGame(2 + seed % 5)
+            var game = GameState.newGame(2 + seed % 5, 1 + seed % 4)
             var steps = 0
             while (game.winner == null && steps++ < 20_000) {
                 game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)

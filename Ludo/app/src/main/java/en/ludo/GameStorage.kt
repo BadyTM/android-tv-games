@@ -2,6 +2,7 @@ package en.ludo
 
 import android.content.Context
 import en.ludo.rules.GameState
+import en.ludo.rules.PIECE_COUNTS
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Player
 import en.ludo.rules.SavedGame
@@ -21,6 +22,9 @@ class GameStorage(context: Context) {
 
     fun loadPlayerCount(): Int =
         preferences.getInt(KEY_PLAYERS, PLAYER_COUNTS.first).coerceIn(PLAYER_COUNTS)
+
+    fun loadPieceCount(): Int =
+        preferences.getInt(KEY_PIECES, PIECE_COUNTS.last).coerceIn(PIECE_COUNTS)
 
     /** Names by player. Never contain a line break, see [PlayerName]. */
     fun loadNames(): List<String> {
@@ -46,6 +50,7 @@ class GameStorage(context: Context) {
             .putBoolean(KEY_SOUND, session.isSoundOn)
             .putBoolean(KEY_PHONE, session.isPhoneOn)
             .putInt(KEY_PLAYERS, session.playerCount)
+            .putInt(KEY_PIECES, session.pieceCount)
             .apply()
     }
 
@@ -56,6 +61,7 @@ class GameStorage(context: Context) {
         const val KEY_SOUND = "sound"
         const val KEY_NAMES = "names"
         const val KEY_PHONE = "phone"
+        const val KEY_PIECES = "pieces"
         const val KEY_PLAYERS = "players"
         const val KEY_GAME_COLORS = "game_colors"
         const val KEY_CHOSEN_COLORS = "chosen_colors"

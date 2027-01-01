@@ -1,7 +1,7 @@
 package en.ludo.ui
 
 import en.ludo.rules.Board
-import en.ludo.rules.PIECES_PER_SEAT
+import en.ludo.rules.PIECE_COUNTS
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Seat
 import en.ludo.rules.YARD
@@ -39,10 +39,10 @@ class BoardGeometry private constructor(private val board: Board) {
     }
 
     private val homes = board.seats.map { seat ->
-        List(PIECES_PER_SEAT) { spot(angleOf(seat), tip - 1 - it, 0.0) }
+        List(board.pieceCount) { spot(angleOf(seat), tip - 1 - it, 0.0) }
     }
 
-    private val yards = board.seats.map { seat ->
+    private val fullYards = board.seats.map { seat ->
         val angle = angleOf(seat) + PI / seatCount // Between two arms.
         if (isSquare) {
             val side = sqrt(0.5)
@@ -53,10 +53,17 @@ class BoardGeometry private constructor(private val board: Board) {
         }
     }
 
+    /** With fewer pieces they stand together in the middle of the yard, the same way for every seat. */
+    private val yards = if (board.pieceCount == PIECE_COUNTS.last) fullYards else fullYards.map { spots ->
+        val x = spots.map { it.x }.average().toFloat()
+        val y = spots.map { it.y }.average().toFloat()
+        SMALL_YARDS[board.pieceCount - 1].map { Spot(x + it.x, y + it.y) }
+    }
+
     /** From the middle of the board to its edge. */
     val radius: Float =
         if (isSquare) tip.toFloat() + 0.75f
-        else (track + yards.flatten()).maxOf { hypot(it.x, it.y) } + 0.6f
+        else (track + fullYards.flatten()).maxOf { hypot(it.x, it.y) } + 0.6f
 
     /** Home spots of [seat], from the first one to the last one. */
     fun home(seat: Seat): List<Spot> = homes[seat.ordinal]
@@ -87,7 +94,15 @@ class BoardGeometry private constructor(private val board: Board) {
         private const val LANE_LENGTH = 4
         private val SQUARE_YARD = 3.5 * sqrt(2.0)
 
-        private val geometries = PLAYER_COUNTS.map { Board.of(it) }.distinct().associateWith(::BoardGeometry)
+        /** One piece, a pair and a triangle. */
+        private val SMALL_YARDS = listOf(
+            listOf(Spot(0f, 0f)),
+            listOf(Spot(-0.5f, 0f), Spot(0.5f, 0f)),
+            listOf(Spot(0f, -0.58f), Spot(-0.5f, 0.29f), Spot(0.5f, 0.29f)),
+        )
+
+        private val geometries = PLAYER_COUNTS.flatMap { players -> PIECE_COUNTS.map { Board.of(players, it) } }
+            .distinct().associateWith(::BoardGeometry)
 
         fun of(board: Board): BoardGeometry = geometries.getValue(board)
     }

@@ -10,7 +10,8 @@ Defaults to start with. Change them here first, then in code and tests.
 **Setup**
 - Up to 4 players: a cross with a track of 40 fields and four seats around it.
   5 players: a star with 50 fields and five seats. 6 players: 60 fields, six seats.
-- Every seat has a color, 4 pieces and 4 home fields. The start fields are 10 apart.
+- Every seat has a color, 4 pieces and 4 home fields. A shorter game can be played
+  with 1 to 3 pieces and the same number of home fields. The start fields are 10 apart.
 - Every player has one seat. 2 players sit opposite each other, 3 players leave
   the last seat empty. Fields of empty seats are grey.
 - Players can have names of up to 12 characters. Without one they are Player 1 and so on.
@@ -35,7 +36,7 @@ Defaults to start with. Change them here first, then in code and tests.
 - Home needs an exact count. Moves beyond the last home field are illegal.
 
 **End**
-- The player who gets all 4 pieces home first wins and the game ends.
+- The player who gets all their pieces home first wins and the game ends.
 
 ## Controls
 - OK: roll the die, confirm the selected piece.
@@ -54,7 +55,7 @@ Defaults to start with. Change them here first, then in code and tests.
 - The TV screensaver stays off during a game, until nothing has happened for 30 minutes.
 - A phone that was locked or reloaded stays the same player. When it is away for
   25 seconds, another phone can take its place.
-- New game first opens a setup screen: number of players, their colors (Left / Right)
+- New game first opens a setup screen: number of players and pieces, their colors (Left / Right)
   and names (OK), then play. Names and colors can be set on the phones too, whenever a menu is open.
   A phone that changes its player takes the name along. An
   unfinished game is kept until play is pressed.
@@ -90,7 +91,7 @@ Defaults to start with. Change them here first, then in code and tests.
 - [x] Choosing player colors on the setup screen
 - Two dice and a choice of which piece uses which
 - Special fields: shield, swap places, extra roll
-- Short mode with fewer pieces
+- [x] Short mode with fewer pieces
 
 ### Phase 5: phones as controllers
 Over the home Wi-Fi, with a web page served by the game. Nothing to install on

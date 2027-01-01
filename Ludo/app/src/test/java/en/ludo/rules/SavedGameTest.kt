@@ -10,10 +10,10 @@ class SavedGameTest {
 
     @Test
     fun `every state of a game survives saving`() {
-        for (playerCount in PLAYER_COUNTS) {
+        for (playerCount in PLAYER_COUNTS) for (pieceCount in PIECE_COUNTS) {
             val random = Random(3)
             val rules = GameRules(RandomDice(random))
-            var game = GameState.newGame(playerCount)
+            var game = GameState.newGame(playerCount, pieceCount)
             while (game.winner == null) {
                 assertEquals(game, SavedGame.decode(SavedGame.encode(game)))
                 game = if (game.awaitingMove) rules.move(game, rules.legalMoves(game).random(random)) else rules.roll(game)
@@ -41,6 +41,8 @@ class SavedGameTest {
             "5;A;0;false;0;2;40,41,42,43,$yards",
             valid.replace(";0;2;", ";0;5;"), // Five players need five seats.
             valid.replace(";0;2;", ";0;7;"),
+            valid + ",-1,-1,-1,-1", // Five pieces each.
+            valid.replace(yards, ""),
             valid.replace(";0;2;", ";0;1;"),
             "5;B;0;false;0;2;5,-1,-1,-1,$yards", // B does not play in two.
             "5;D;0;false;0;3;5,-1,-1,-1,$yards", // D does not play in three.

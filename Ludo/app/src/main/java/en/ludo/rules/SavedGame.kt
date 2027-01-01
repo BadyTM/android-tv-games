@@ -21,10 +21,12 @@ object SavedGame {
 
         val playerCount = parts[5].toIntOrNull()?.takeIf { it in PLAYER_COUNTS } ?: return null
         val positions = parts[6].split(",").map { it.toIntOrNull() ?: return null }
-        if (positions.size != Board.of(playerCount).seatCount * PIECES_PER_SEAT) return null
+        val seatCount = Board.of(playerCount).seatCount
+        val pieceCount = positions.size / seatCount
+        if (pieceCount !in PIECE_COUNTS || positions.size != seatCount * pieceCount) return null
 
         val state = GameState(
-            pieces = positions.chunked(PIECES_PER_SEAT),
+            pieces = positions.chunked(pieceCount),
             current = Seat.entries.find { it.name == parts[1] } ?: return null,
             lastRoll = (parts[2].toIntOrNull() ?: return null).takeIf { it != 0 },
             awaitingMove = parts[3].toBooleanStrictOrNull() ?: return null,

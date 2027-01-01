@@ -4,6 +4,7 @@ import en.ludo.rules.DIE_MAX
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
+import en.ludo.rules.PIECE_COUNTS
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Player
 import en.ludo.rules.Seat
@@ -21,6 +22,7 @@ enum class MenuItem(val seat: Seat? = null) {
     CONTINUE,
     NEW_GAME,
     PLAYERS,
+    PIECES,
     COLOR_A(Seat.A),
     COLOR_B(Seat.B),
     COLOR_C(Seat.C),
@@ -45,6 +47,7 @@ class GameSession(
     isSoundOn: Boolean = true,
     isPhoneOn: Boolean = false,
     playerCount: Int = PLAYER_COUNTS.first,
+    pieceCount: Int = PIECE_COUNTS.last,
     chosenColors: List<PieceColor> = PieceColor.DEFAULTS,
     names: List<String> = List(Player.entries.size) { "" },
     private val onEditName: (Player) -> Unit = {},
@@ -59,6 +62,10 @@ class GameSession(
 
     /** Used for the next new game. The running one keeps its own number. */
     var playerCount = playerCount
+        private set
+
+    /** Pieces of every player in the next new game. */
+    var pieceCount = pieceCount
         private set
 
     /** Names by player, empty for those who have not typed any. Kept for the next games. */
@@ -276,6 +283,10 @@ class GameSession(
                 playerCount = PLAYER_COUNTS.first + offset.mod(PLAYER_COUNTS.count())
                 openMenu(Menu.SETUP)
             }
+            MenuItem.PIECES -> {
+                val offset = pieceCount - PIECE_COUNTS.first + step
+                pieceCount = PIECE_COUNTS.first + offset.mod(PIECE_COUNTS.count())
+            }
             MenuItem.SOUND -> isSoundOn = !isSoundOn
             MenuItem.PHONE -> isPhoneOn = !isPhoneOn
             else -> menuItems[selectedMenuIndex].seat?.let { changeColor(it, step) }
@@ -318,7 +329,7 @@ class GameSession(
                 menuBeforeSetup = menu ?: Menu.MAIN
                 openMenu(Menu.SETUP)
             }
-            MenuItem.PLAYERS -> selectMenuItem(1) // Confirms the setting and goes on.
+            MenuItem.PLAYERS, MenuItem.PIECES -> selectMenuItem(1) // Confirms the setting and goes on.
             MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D,
             MenuItem.COLOR_E, MenuItem.COLOR_F ->
                 item.seat?.let { playerOf(it, playerCount) }?.let(onEditName)
@@ -328,7 +339,7 @@ class GameSession(
                 isGameStarted = true
                 openingFace = randomFace()
                 gameColors = chosenColors
-                show(GameState.newGame(playerCount), Prompt.ROLL)
+                show(GameState.newGame(playerCount, pieceCount), Prompt.ROLL)
             }
             MenuItem.SOUND, MenuItem.PHONE -> changeSetting(1)
             MenuItem.MAIN_MENU -> openMenu(Menu.MAIN)
@@ -340,7 +351,7 @@ class GameSession(
         menu = newMenu
         menuItems = when (newMenu) {
             Menu.MAIN -> if (gameToSave != null) listOf(MenuItem.CONTINUE) + MAIN_MENU else MAIN_MENU
-            Menu.SETUP -> listOf(MenuItem.PLAYERS) + colorItems() + MenuItem.PLAY
+            Menu.SETUP -> listOf(MenuItem.PLAYERS, MenuItem.PIECES) + colorItems() + MenuItem.PLAY
             Menu.END -> END_MENU
         }
         selectedMenuIndex = menuItems.indexOf(selected).coerceAtLeast(0)

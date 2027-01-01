@@ -20,7 +20,7 @@ import en.ludo.remote.PhoneState
 import en.ludo.remote.QrCode
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
-import en.ludo.rules.PIECES_PER_SEAT
+import en.ludo.rules.PIECE_COUNTS
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Seat
 import en.ludo.rules.YARD
@@ -86,6 +86,7 @@ class GameView(
     private val mainMenuText = context.getString(R.string.menu_main)
     private val quitText = context.getString(R.string.menu_quit)
     private val playersTexts = PLAYER_COUNTS.map { context.getString(R.string.menu_players, it) }
+    private val piecesTexts = PIECE_COUNTS.map { context.getString(R.string.menu_pieces, it) }
     private val soundOnText = context.getString(R.string.menu_sound_on)
     private val soundOffText = context.getString(R.string.menu_sound_off)
     private val phoneOnText = context.getString(R.string.menu_phone_on)
@@ -122,6 +123,7 @@ class GameView(
     private var fieldSize = 0f
     private var paintedColors: List<PieceColor> = emptyList()
     private var paintedPlayerCount = 0
+    private var paintedPieceCount = 0
     private var margin = 0f
     private var panelWidth = 0f
 
@@ -189,7 +191,10 @@ class GameView(
     /** Must be called after every change of the session. */
     fun refresh() {
         if (session.names != shownNames) updateNames()
-        if (session.gameColors != paintedColors || session.state.playerCount != paintedPlayerCount) paintBoard()
+        val state = session.state
+        if (session.gameColors != paintedColors || state.playerCount != paintedPlayerCount ||
+            state.pieceCount != paintedPieceCount
+        ) paintBoard()
         holdScreensaver()
         invalidate()
         onChange()
@@ -268,6 +273,7 @@ class GameView(
     private fun paintBoard() {
         paintedColors = session.gameColors
         paintedPlayerCount = session.state.playerCount
+        paintedPieceCount = session.state.pieceCount
         geometry = BoardGeometry.of(session.state.board)
         fieldSize = boardSize / (2 * geometry.radius)
         trackPath.rewind()
@@ -546,8 +552,8 @@ class GameView(
         for (piece in positions.indices) if (positions[piece] >= state.board.firstHome) home++
         val gap = cellSize * 0.45f
         val dotRadius = cellSize * 0.14f
-        for (dot in 0 until PIECES_PER_SEAT) {
-            val x = contentCenter + (dot - (PIECES_PER_SEAT - 1) / 2f) * gap
+        for (dot in positions.indices) {
+            val x = contentCenter + (dot - (positions.size - 1) / 2f) * gap
             if (dot < home) canvas.drawCircle(x, top + cellSize * 1.1f, dotRadius, fieldPaint)
             canvas.drawCircle(x, top + cellSize * 1.1f, dotRadius, lightLinePaint)
         }
@@ -630,7 +636,7 @@ class GameView(
             } else {
                 drawColorItem(canvas, seat, center, top + itemHeight / 2, itemHeight, isSelected)
             }
-            if (isSelected && (seat != null || item == MenuItem.PLAYERS || item == MenuItem.SOUND || item == MenuItem.PHONE)) {
+            if (isSelected && (seat != null || item == MenuItem.PLAYERS || item == MenuItem.PIECES || item == MenuItem.SOUND || item == MenuItem.PHONE)) {
                 canvas.drawText("◀", center - half + cellSize * 0.6f, baseline, darkTextPaint)
                 canvas.drawText("▶", center + half - cellSize * 0.6f, baseline, darkTextPaint)
             }
@@ -692,6 +698,7 @@ class GameView(
         MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D,
         MenuItem.COLOR_E, MenuItem.COLOR_F -> "" // Drawn by drawColorItem.
         MenuItem.PLAYERS -> playersTexts[session.playerCount - PLAYER_COUNTS.first]
+        MenuItem.PIECES -> piecesTexts[session.pieceCount - PIECE_COUNTS.first]
         MenuItem.PLAY -> playText
         MenuItem.SOUND -> if (session.isSoundOn) soundOnText else soundOffText
         MenuItem.PHONE -> if (session.isPhoneOn) phoneOnText else phoneOffText

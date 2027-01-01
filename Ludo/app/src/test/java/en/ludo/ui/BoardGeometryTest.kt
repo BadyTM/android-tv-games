@@ -1,6 +1,7 @@
 package en.ludo.ui
 
 import en.ludo.rules.Board
+import en.ludo.rules.PIECE_COUNTS
 import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Seat
 import en.ludo.rules.YARD
@@ -11,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BoardGeometryTest {
-    private val boards = PLAYER_COUNTS.map { Board.of(it) }.distinct()
+    private val boards = PLAYER_COUNTS.flatMap { players -> PIECE_COUNTS.map { Board.of(players, it) } }.distinct()
 
     private fun distance(a: Spot, b: Spot) = hypot(a.x - b.x, a.y - b.y)
 
@@ -19,11 +20,11 @@ class BoardGeometryTest {
 
     @Test
     fun `fields never overlap and fit on the board`() {
-        assertEquals(listOf(4, 5, 6), boards.map { it.seatCount })
+        assertEquals(listOf(4, 5, 6), boards.map { it.seatCount }.distinct())
         for (board in boards) {
             val geometry = BoardGeometry.of(board)
             val spots = geometry.track + board.seats.flatMap { geometry.home(it) + geometry.yard(it) }
-            assertEquals(board.seatCount * 18, spots.size)
+            assertEquals(board.seatCount * (10 + 2 * board.pieceCount), spots.size)
             for (i in spots.indices) for (j in 0 until i) {
                 assertTrue("${board.seatCount}: ${spots[i]} ${spots[j]}", distance(spots[i], spots[j]) > 0.9f)
             }
@@ -52,7 +53,7 @@ class BoardGeometryTest {
                 assertEquals(geometry.track[board.startField(seat)], path.first())
                 assertEquals(geometry.home(seat).last(), path.last())
                 path.zipWithNext(::assertNeighbors)
-                assertEquals(geometry.yard(seat)[2], geometry.spotOf(seat, piece = 2, position = YARD))
+                assertEquals(geometry.yard(seat).last(), geometry.spotOf(seat, piece = board.pieceCount - 1, position = YARD))
             }
         }
     }

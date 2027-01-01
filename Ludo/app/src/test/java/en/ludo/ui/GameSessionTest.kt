@@ -160,6 +160,20 @@ class GameSessionTest {
     }
 
     @Test
+    fun `number of pieces is used for the next new game`() {
+        val session = session()
+        session.back()
+        session.choose(MenuItem.NEW_GAME)
+        session.select(MenuItem.PIECES)
+        val counts = List(5) { session.pieceCount.also { session.left() } }
+        assertEquals(listOf(4, 3, 2, 1, 4), counts)
+        session.left()
+        assertEquals("The running game keeps its pieces", 4, session.gameToSave?.pieceCount)
+        session.choose(MenuItem.PLAY)
+        assertEquals(GameState.newGame(2, pieceCount = 2), session.state)
+    }
+
+    @Test
     fun `changing a color skips those of other players`() {
         val session = GameSession(GameRules { 1 }, playerCount = 4, onQuit = {})
         session.choose(MenuItem.NEW_GAME)
@@ -309,6 +323,8 @@ class GameSessionTest {
         val asked = mutableListOf<Player>()
         val session = GameSession(GameRules { 1 }, onEditName = { asked += it }, onQuit = {})
         session.choose(MenuItem.NEW_GAME)
+        session.ok()
+        assertEquals(MenuItem.PIECES, session.selectedMenuItem)
         session.ok()
         assertEquals(MenuItem.COLOR_A, session.selectedMenuItem)
         session.choose(MenuItem.COLOR_C)

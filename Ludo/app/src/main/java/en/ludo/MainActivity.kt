@@ -38,6 +38,7 @@ class MainActivity : Activity() {
             isSoundOn = storage.loadSoundOn(),
             isPhoneOn = storage.loadPhoneOn(),
             playerCount = storage.loadPlayerCount(),
+            pieceCount = storage.loadPieceCount(),
             chosenColors = storage.loadChosenColors(),
             names = storage.loadNames(),
             onEditName = ::editName,

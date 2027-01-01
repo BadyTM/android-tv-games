@@ -42,6 +42,8 @@ class GameView(
     private val fieldPaint = fillPaint(context.getColor(R.color.field))
     private val panelPaint = fillPaint(context.getColor(R.color.panel))
     private val dimPaint = fillPaint(context.getColor(R.color.dim))
+    private val targetPaint = fillPaint(context.getColor(R.color.target))
+    private val ghostPaint = fillPaint(Color.TRANSPARENT)
     private val inkPaint = fillPaint(context.getColor(R.color.line))
     private val palettePaints = PieceColor.entries.map { fillPaint(context.getColor(it.colorRes)) }
 
@@ -52,7 +54,6 @@ class GameView(
 
     private val trackPaint = strokePaint(context.getColor(R.color.line))
     private val outlinePaint = strokePaint(context.getColor(R.color.line))
-    private val selectionPaint = strokePaint(context.getColor(R.color.line))
     private val lightLinePaint = strokePaint(context.getColor(R.color.field))
 
     private val titlePaint = textPaint(context.getColor(R.color.field), bold = true)
@@ -176,7 +177,6 @@ class GameView(
 
         trackPaint.strokeWidth = cellSize * 0.08f
         outlinePaint.strokeWidth = cellSize * 0.05f
-        selectionPaint.strokeWidth = cellSize * 0.13f
         lightLinePaint.strokeWidth = cellSize * 0.06f
         titlePaint.textSize = cellSize * 0.65f
         textPaint.textSize = cellSize * 0.5f
@@ -233,8 +233,10 @@ class GameView(
             return
         }
         if (moved == null) {
+            val selected = if (event == null) session.selectedMove else null
+            if (selected != null) drawTarget(canvas, state, selected)
             drawPieces(canvas, state)
-            if (event == null) drawSelection(canvas, state)
+            if (selected != null) drawSelectedPiece(canvas, state, selected)
         } else {
             drawMove(canvas, moved)
         }
@@ -300,13 +302,27 @@ class GameView(
         }
     }
 
-    private fun drawSelection(canvas: Canvas, state: GameState) {
-        val selected = session.selectedMove ?: return
-
-        // The target gets a ring, the selected piece a filled disc and a bigger pawn.
+    /**
+     * A bright ring with a faded pawn where the selected piece would land. Drawn under the pieces,
+     * so an opponent that would be captured stays visible inside the ring.
+     */
+    private fun drawTarget(canvas: Canvas, state: GameState, selected: Move) {
         val target = BoardGeometry.cellOf(state.current, selected.piece, selected.to)
-        canvas.drawCircle(centerX(target), centerY(target), cellSize * SELECTION_RADIUS, selectionPaint)
+        val x = centerX(target)
+        val y = centerY(target)
+        canvas.drawCircle(x, y, cellSize * TARGET_EDGE_RADIUS, inkPaint)
+        canvas.drawCircle(x, y, cellSize * TARGET_RADIUS, targetPaint)
+        canvas.drawCircle(x, y, cellSize * PIECE_BASE_RADIUS, fieldPaint)
+        ghostPaint.color = seatPaints[state.current.ordinal].color
+        ghostPaint.alpha = GHOST_ALPHA
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.drawPath(pawnPath, ghostPaint)
+        canvas.restore()
+    }
 
+    /** The selected piece gets a dark disc and a bigger pawn. */
+    private fun drawSelectedPiece(canvas: Canvas, state: GameState, selected: Move) {
         val from = BoardGeometry.cellOf(state.current, selected.piece, selected.from)
         canvas.drawCircle(centerX(from), centerY(from), cellSize * SELECTED_DISC_RADIUS, inkPaint)
         canvas.drawCircle(centerX(from), centerY(from), cellSize * SELECTION_RADIUS, fieldPaint)
@@ -528,6 +544,9 @@ class GameView(
         const val FIELD_RADIUS = 0.4f
         const val RING_HOLE_RADIUS = 0.24f
         const val PIECE_BASE_RADIUS = 0.33f
+        const val TARGET_EDGE_RADIUS = 0.68f
+        const val TARGET_RADIUS = 0.61f
+        const val GHOST_ALPHA = 130
         const val SELECTION_RADIUS = 0.46f
         const val SELECTED_DISC_RADIUS = 0.6f
 

@@ -183,8 +183,8 @@ class GameView(
         trackPaint.strokeWidth = cellSize * 0.08f
         outlinePaint.strokeWidth = cellSize * 0.05f
         lightLinePaint.strokeWidth = cellSize * 0.06f
-        highlightPaint.strokeWidth = cellSize * 0.2f
-        highlightEdgePaint.strokeWidth = cellSize * 0.28f
+        highlightPaint.strokeWidth = cellSize * 0.18f
+        highlightEdgePaint.strokeWidth = cellSize * 0.25f
         if (cellSize > 0) glowPaint.shader = glow()
         titlePaint.textSize = cellSize * 0.65f
         textPaint.textSize = cellSize * 0.5f
@@ -337,16 +337,15 @@ class GameView(
         canvas.restore()
     }
 
-    /** The selected piece is bigger and has a bright outline along its shape. */
+    /** The selected piece has a bright outline along its shape. */
     private fun drawSelectedPiece(canvas: Canvas, state: GameState, selected: Move) {
         val from = BoardGeometry.cellOf(state.current, selected.piece, selected.from)
         canvas.save()
         canvas.translate(centerX(from), centerY(from))
-        canvas.scale(SELECTED_SCALE, SELECTED_SCALE)
         canvas.drawPath(pawnPath, highlightEdgePaint)
         canvas.drawPath(pawnPath, highlightPaint)
         canvas.restore()
-        drawPawn(canvas, centerX(from), centerY(from), SELECTED_SCALE, seatPaints[state.current.ordinal])
+        drawPawn(canvas, centerX(from), centerY(from), 1f, seatPaints[state.current.ordinal])
     }
 
     /** The piece hops from field to field, then a captured one slides back to its yard. */
@@ -374,7 +373,7 @@ class GameView(
     private fun drawPawnBetween(canvas: Canvas, from: Cell, to: Cell, progress: Float, hop: Float, paint: Paint) {
         val x = centerX(from) + (centerX(to) - centerX(from)) * progress
         val y = centerY(from) + (centerY(to) - centerY(from)) * progress
-        drawPawn(canvas, x, y - hop * cellSize, SELECTED_SCALE, paint)
+        drawPawn(canvas, x, y - hop * cellSize, 1f, paint)
     }
 
     private fun drawPawn(canvas: Canvas, x: Float, y: Float, scale: Float, paint: Paint) {
@@ -569,7 +568,6 @@ class GameView(
 
         const val HOP_HEIGHT = 0.35f
 
-        const val SELECTED_SCALE = 1.25f
         const val CARD_DIE_SCALE = 0.8f
         const val ROLL_ANGLE = 270f
         val ROLLING_FACES = intArrayOf(3, 5, 1, 6, 2, 4)

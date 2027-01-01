@@ -121,6 +121,19 @@ class PhoneServerTest {
     }
 
     @Test
+    fun `new player is shown together with the moved name`() {
+        server.publish("""{"a":1}""", 1, isBeforeGame = true)
+        val version = send("GET /state", headers(ANNA)).version()
+        val answers = LinkedBlockingQueue<String>()
+        thread { answers += send("GET /state?v=$version", headers(ANNA)) }
+        send("POST /join?p=2", headers(ANNA))
+        assertEquals("The name has not moved yet", null, answers.poll(300, TimeUnit.MILLISECONDS))
+        server.publish("""{"a":2}""", 1, isBeforeGame = true)
+        val answer = checkNotNull(answers.poll(3, TimeUnit.SECONDS))
+        assertTrue(answer, "\"you\":2" in answer && "{\"a\":2}" in answer)
+    }
+
+    @Test
     fun `color is changed only for the player of the phone`() {
         assertTrue(send("POST /color?c=PINK", headers(ANNA)).startsWith("HTTP/1.1 409"))
         send("POST /join?p=2", headers(ANNA))

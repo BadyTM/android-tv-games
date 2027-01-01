@@ -32,7 +32,7 @@ data class PhonePick(val player: Int, val previous: Int, val name: String, val t
  *
  * @param page the HTML page
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
- * @param onPick a phone picked a player. Called on a server thread.
+ * @param onPick a phone picked a player. Must end with [announcePick]. Called on a server thread.
  * @param onName somebody changed the name of their player. Called on a server thread.
  * @param onColor somebody picked another color for their player. Called on a server thread.
  * @param onEveryoneReady all phones are ready for the game to start. Called on a server thread.
@@ -96,6 +96,9 @@ class PhoneServer(
             notifyPhones()
         }
     }
+
+    /** Tells the phones who plays for whom. Waits for the moved name, so that the old one never shows. */
+    fun announcePick() = synchronized(lock) { notifyPhones() }
 
     private fun notifyPhones() {
         version++
@@ -182,11 +185,10 @@ class PhoneServer(
         val pick = synchronized(lock) {
             val previous = roster.choiceOf(id)
             if (!roster.join(id, player)) return Response("409 Conflict")
-            notifyPhones()
             PhonePick(player, previous, name, roster.takenFor(id))
         }
         when {
-            player !in PhoneRoster.PLAYERS -> Unit
+            player !in PhoneRoster.PLAYERS -> announcePick()
             player != pick.previous -> onPick(pick)
             hasName -> onName(player, name) // An empty one removes it.
         }

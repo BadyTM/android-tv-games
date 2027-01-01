@@ -92,6 +92,7 @@ class MainActivity : Activity() {
         fun player(number: Int) = Player.entries.getOrNull(number - 1)
         player(pick.player)?.let { session.moveName(player(pick.previous), it, pick.name, pick.taken.mapNotNull(::player)) }
         gameView.refresh()
+        phoneServer?.announcePick()
     }
 
     private fun renameFromPhone(number: Int, name: String) = runOnUiThread {

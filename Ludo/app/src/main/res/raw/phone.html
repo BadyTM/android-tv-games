@@ -104,6 +104,7 @@ const REST = 9;
 const id = loadId();
 let news = null;      // The last answer of the TV.
 let isPicking = false; // Changing the player.
+let picked = null;     // The player that was tapped, until the TV confirms it.
 let wasMine = false;
 let isTyping = false; // The name was changed but not sent yet.
 let poll = null;
@@ -161,6 +162,8 @@ function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = fals
 
 function show() {
   const { you, mine, ready, s } = news;
+  if (picked === you) isPicking = false;
+  if (!isPicking) picked = null;
   const hasPlayer = you === REST || you >= 1 && you <= s.players.length;
   if (!hasPlayer || isPicking) return showPlayers();
 
@@ -294,10 +297,13 @@ $("players").onclick = async event => {
   // When somebody else was faster, the next answer shows the player as taken.
   try {
     // The TV moves the name from the previous player. The remembered one is for a phone without a player.
-    const isNew = Number(button.dataset.player) !== news.you;
+    picked = Number(button.dataset.player);
+    const isNew = picked !== news.you;
     await request("/join?p=" + button.dataset.player + (isNew ? "&name=" + encodeURIComponent(load("ludo-name")) : ""), "POST", 4000);
-    isPicking = false;
-  } catch { }
+    if (news) show(); // The old screen stays until the TV has sent the new player.
+  } catch {
+    picked = null;
+  }
 };
 $("colors").onclick = event => {
   const button = event.target.closest("button");

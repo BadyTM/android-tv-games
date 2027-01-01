@@ -1,5 +1,6 @@
 package en.ludo.ui
 
+import en.ludo.rules.DIE_MAX
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
@@ -8,6 +9,7 @@ import en.ludo.rules.Player
 import en.ludo.rules.Seat
 import en.ludo.rules.YARD
 import en.ludo.rules.playerOf
+import kotlin.random.Random
 
 /** What the current player is asked to do. */
 enum class Prompt { ROLL, ROLL_AGAIN, TRY_AGAIN, CHOOSE_PIECE, NO_MOVE }
@@ -82,12 +84,11 @@ class GameSession(
     val selectedMenuItem: MenuItem? get() = menuItems.getOrNull(selectedMenuIndex)
     val isMenuOpen: Boolean get() = menu != null
 
-    /** The value on the die, or null before the first roll of a turn. */
-    val shownRoll: Int?
-        get() = when (prompt) {
-            Prompt.ROLL, Prompt.ROLL_AGAIN -> null
-            Prompt.TRY_AGAIN, Prompt.CHOOSE_PIECE, Prompt.NO_MOVE -> state.lastRoll
-        }
+    /** The face shown before the first roll of a game. Has no effect on the game. */
+    private var openingFace = randomFace()
+
+    /** The value on the die. Before a roll it is still the previous one, so the die is never blank. */
+    val shownRoll: Int get() = state.lastRoll ?: openingFace
 
     /** State after a turn that passed without a move. Waits until the players have seen the roll. */
     private var passedState: GameState? = null
@@ -243,6 +244,7 @@ class GameSession(
                 closeMenu()
                 winner = null
                 isGameStarted = true
+                openingFace = randomFace()
                 gameColors = chosenColors
                 show(GameState(playerCount = playerCount), Prompt.ROLL)
             }
@@ -268,6 +270,8 @@ class GameSession(
     }
 
     private companion object {
+        fun randomFace(): Int = Random.nextInt(1, DIE_MAX + 1)
+
         val MAIN_MENU = listOf(MenuItem.NEW_GAME, MenuItem.SOUND, MenuItem.QUIT)
         val END_MENU = listOf(MenuItem.NEW_GAME, MenuItem.MAIN_MENU)
     }

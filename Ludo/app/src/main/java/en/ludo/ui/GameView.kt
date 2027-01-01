@@ -404,7 +404,7 @@ class GameView(
         when (animation.event) {
             null -> drawDie(canvas, x, y, session.shownRoll)
             is GameEvent.Rolled -> drawRollingDie(canvas, x, y)
-            is GameEvent.Moved -> drawDie(canvas, x, y, state.lastRoll)
+            is GameEvent.Moved -> drawDie(canvas, x, y, state.lastRoll ?: session.shownRoll)
         }
     }
 
@@ -461,14 +461,12 @@ class GameView(
         canvas.restore()
     }
 
-    /** The die is blank until it is rolled. */
-    private fun drawDie(canvas: Canvas, x: Float, y: Float, value: Int?) {
+    private fun drawDie(canvas: Canvas, x: Float, y: Float, value: Int) {
         val half = cellSize * 1.1f
         val corner = cellSize * 0.35f
         canvas.drawRoundRect(x - half, y - half, x + half, y + half, corner, corner, fieldPaint)
         canvas.drawRoundRect(x - half, y - half, x + half, y + half, corner, corner, outlinePaint)
 
-        if (value == null) return
         val offset = cellSize * 0.6f
         if (value % 2 == 1) drawPip(canvas, x, y)
         if (value >= 2) {

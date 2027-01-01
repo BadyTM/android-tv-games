@@ -42,7 +42,7 @@ class GameSessionTest {
     @Test
     fun `failed tries show the roll and the last one waits for OK before passing`() {
         val session = session(1, 2, 3)
-        assertNull(session.shownRoll)
+        assertTrue("Opening face", session.shownRoll in 1..6)
         session.ok()
         assertEquals(Prompt.TRY_AGAIN, session.prompt)
         assertEquals(1, session.shownRoll)
@@ -54,7 +54,7 @@ class GameSessionTest {
 
         session.ok()
         assertEquals(Prompt.ROLL, session.prompt)
-        assertNull(session.shownRoll)
+        assertEquals("The next player sees the previous roll", 3, session.shownRoll)
         assertEquals(B, session.state.current)
     }
 
@@ -66,6 +66,7 @@ class GameSessionTest {
         assertEquals(1, session.moves.size)
         session.ok()
         assertEquals(Prompt.ROLL_AGAIN, session.prompt)
+        assertEquals(6, session.shownRoll)
         assertEquals(0, session.state.piecesOf(A)[0])
         assertNull(session.selectedMove)
     }

@@ -43,6 +43,7 @@ class GameView(
 
     private val animation = GameAnimation(::playSound)
     private val animationTick = Runnable(::tick)
+    private val allowScreensaver = Runnable { keepScreenOn = false }
 
     private val boardPaint = fillPaint(context.getColor(R.color.board))
     private val fieldPaint = fillPaint(context.getColor(R.color.field))
@@ -189,8 +190,19 @@ class GameView(
     fun refresh() {
         if (session.names != shownNames) updateNames()
         if (session.gameColors != paintedColors || session.state.playerCount != paintedPlayerCount) paintBoard()
+        holdScreensaver()
         invalidate()
         onChange()
+    }
+
+    /**
+     * The TV does not notice taps on phones, so its screensaver would start in the middle of a game.
+     * It is allowed again when nothing has happened for a while.
+     */
+    private fun holdScreensaver() {
+        keepScreenOn = true
+        removeCallbacks(allowScreensaver)
+        postDelayed(allowScreensaver, if (session.isMenuOpen) AWAKE_TIME_IN_MENU else AWAKE_TIME_IN_GAME)
     }
 
     private fun updateNames() {
@@ -693,6 +705,9 @@ class GameView(
 
     private companion object {
         const val SCREEN_MARGIN = 0.05f
+
+        const val AWAKE_TIME_IN_GAME = 30 * 60_000L
+        const val AWAKE_TIME_IN_MENU = 60_000L
 
         /** Height of the board in cells of the screen layout. */
         const val BOARD_CELLS = 11.5f

@@ -5,7 +5,9 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.window.OnBackInvokedDispatcher
+import en.ludo.remote.PhoneRoster
 import en.ludo.remote.PhoneServer
+import en.ludo.remote.PhoneState
 import en.ludo.rules.GameRules
 import en.ludo.rules.RandomDice
 import en.ludo.ui.GameSession
@@ -18,8 +20,9 @@ class MainActivity : Activity() {
     private lateinit var sounds: SoundPlayer
     private lateinit var gameView: GameView
 
-    /** Runs only while the game is on screen and the phone is turned on in the menu. */
+    /** Runs only while the game is on screen and phones are turned on in the menu. */
     private var phoneServer: PhoneServer? = null
+    private val phoneRoster = PhoneRoster()
     private var isOnScreen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,7 +75,7 @@ class MainActivity : Activity() {
         sounds.release()
     }
 
-    /** Starts or stops the server when needed and sends the phone what changed in the game. */
+    /** Starts or stops the server when needed and sends the phones what changed in the game. */
     private fun updatePhone() {
         val isWanted = isOnScreen && session.isPhoneOn
         if (!isWanted) {
@@ -82,16 +85,16 @@ class MainActivity : Activity() {
             return
         }
         val server = phoneServer ?: startPhoneServer().also { phoneServer = it }
-        server.publish(gameView.phoneState())
+        server.publish(gameView.phoneState(), PhoneState.playerOnTurn(session))
     }
 
     private fun startPhoneServer(): PhoneServer {
         val page = resources.openRawResource(R.raw.phone).use { it.readBytes() }
         lateinit var server: PhoneServer
-        server = PhoneServer(page) { action, version ->
+        server = PhoneServer(page, phoneRoster) { action, version ->
             runOnUiThread {
-                // A late or repeated tap meant something that is no longer on the screen.
-                if (server === phoneServer && version == server.version) gameView.pressOnPhone(action)
+                // The game may have moved on before this runs.
+                if (server === phoneServer && version == server.gameVersion) gameView.pressOnPhone(action)
             }
         }
         server.start { port ->

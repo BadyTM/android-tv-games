@@ -10,15 +10,18 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; }
 body {
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  gap: 20px; padding: max(24px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
   background: #16302B; color: #FFFBF2; font-family: system-ui, sans-serif; text-align: center;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
-#who { display: flex; align-items: center; gap: 12px; font-size: 24px; }
-#who svg { width: 52px; height: 52px; }
+main {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 20px;
+  min-height: 100%; padding: max(20px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+}
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 420px; min-height: 52px; }
+#who { display: flex; align-items: center; gap: 12px; font-size: 22px; }
+svg { width: 52px; height: 52px; flex: none; }
 #middle { display: flex; flex-direction: column; align-items: center; gap: 24px; }
-#title { margin: 0; font-size: 34px; }
+h1 { margin: 0; font-size: 34px; }
 #hint { margin: 0; font-size: 18px; min-height: 1.4em; }
 #die {
   display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center;
@@ -26,40 +29,48 @@ body {
 }
 #die i { width: 24px; height: 24px; border-radius: 50%; background: #4A3B2A; visibility: hidden; }
 #die i.on { visibility: visible; }
-.busy #die { opacity: .45; }
-#buttons { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 420px; min-height: 184px; justify-content: flex-end; }
+.waiting #die { opacity: .45; }
+#buttons, #players { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 420px; }
+#buttons { min-height: 184px; justify-content: flex-end; }
 #arrows { display: flex; gap: 14px; }
 button {
   flex: 1; min-height: 84px; border: 0; border-radius: 42px; font: inherit; font-size: 28px; font-weight: 700;
   background: #24473F; color: #FFFBF2;
 }
 #ok { background: #FFC400; color: #4A3B2A; flex: none; width: 100%; }
+#change { flex: none; min-height: 48px; padding: 0 20px; border-radius: 24px; font-size: 16px; font-weight: 400; }
+#players button {
+  display: flex; align-items: center; gap: 16px; flex: none; min-height: 76px; padding: 0 24px 0 14px;
+  border-radius: 38px; font-size: 22px; text-align: left;
+}
+#players button span { flex: 1; }
+#players small { font-size: 16px; font-weight: 400; }
+#players button:disabled { background: none; box-shadow: inset 0 0 0 2px #24473F; color: #A9BDB6; }
 button:active { transform: scale(.97); }
 button:focus-visible { outline: 4px solid #FFFBF2; outline-offset: 3px; }
 [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<div id="who">
-  <svg viewBox="-32 -32 64 64" aria-hidden="true">
-    <circle r="31" fill="#FFFBF2"/>
-    <path id="pawn" stroke="#4A3B2A" stroke-width="2.5" stroke-linejoin="round"
-      d="M-16 19 L-6.5 -4 A10 10 0 1 1 6.5 -4 L16 19 Z"/>
-  </svg>
-  <span id="player"></span>
-</div>
-<div id="middle">
-  <div id="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <h1 id="title" aria-live="polite">Connecting…</h1>
-  <p id="hint"></p>
-</div>
-<div id="buttons">
-  <div id="arrows">
-    <button id="left" aria-label="Previous piece">◀</button>
-    <button id="right" aria-label="Next piece">▶</button>
+<main>
+  <header>
+    <div id="who"></div>
+    <button id="change">Change player</button>
+  </header>
+  <div id="middle">
+    <div id="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h1 id="title" aria-live="polite"></h1>
+    <p id="hint"></p>
+    <div id="players"></div>
   </div>
-  <button id="ok"></button>
-</div>
+  <div id="buttons">
+    <div id="arrows">
+      <button id="left" aria-label="Previous piece">◀</button>
+      <button id="right" aria-label="Next piece">▶</button>
+    </div>
+    <button id="ok"></button>
+  </div>
+</main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -70,48 +81,107 @@ const SCREENS = {
   TRY_AGAIN: ["Try for a 6", "", "Roll"],
   CHOOSE_PIECE: ["Pick a piece", "Look at the TV to see where it goes", "Move"],
   NO_MOVE: ["No move", "", "Pass"],
-  BUSY: ["", "Watch the TV", ""],
-  MENU: ["Ready", "Start or continue the game on the TV", ""],
-  WON: ["", "Start a new game on the TV", ""],
 };
 const DOTS = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
-let version = 0;
+// One phone for everybody without a phone, see PhoneRoster.
+const REST = 9;
 
-function show(s) {
-  // Keeps the player and the die until the TV has shown what happened.
-  const isBusy = s.screen === "BUSY";
-  document.body.classList.toggle("busy", isBusy);
-  if (isBusy && !$("who").hidden) {
-    $("title").textContent = "\u00a0";
-    $("hint").textContent = SCREENS.BUSY[1];
-    $("arrows").hidden = $("ok").hidden = true;
-    return;
+const id = loadId();
+let news = null;      // The last answer of the TV.
+let isPicking = false; // Changing the player.
+let wasMine = false;
+let poll = null;
+
+function loadId() {
+  const make = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
+  try {
+    const saved = localStorage.getItem("ludo-id") || make();
+    localStorage.setItem("ludo-id", saved);
+    return saved;
+  } catch {
+    return make(); // Private browsing. Works until the page is closed.
   }
-  const [title, hint, ok] = SCREENS[s.screen];
-  const inGame = s.screen !== "MENU";
-  $("who").hidden = !inGame;
-  $("player").textContent = "Player " + s.player;
-  $("pawn").setAttribute("fill", s.color);
-  $("title").textContent = s.screen === "WON" ? "Player " + s.player + " wins!" : title || "\u00a0";
-  $("hint").textContent = s.screen === "CHOOSE_PIECE" && s.choices === 1 ? "Only one can move" : hint;
-  $("die").hidden = !inGame || s.screen === "WON";
-  [...$("die").children].forEach((dot, i) => dot.classList.toggle("on", DOTS[s.die].includes(i)));
-  $("arrows").hidden = s.screen !== "CHOOSE_PIECE" || s.choices < 2;
+}
+
+function pawn(color) {
+  return `<svg viewBox="-32 -32 64 64" aria-hidden="true"><circle r="31" fill="#FFFBF2"/>
+    <path fill="${color}" stroke="#4A3B2A" stroke-width="2.5" stroke-linejoin="round"
+      d="M-16 19 L-6.5 -4 A10 10 0 1 1 6.5 -4 L16 19 Z"/></svg>`;
+}
+
+/** Fills in the screen. Everything that is not named is hidden. */
+function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = false, ok = "", change = false, players = "", waiting = false }) {
+  if ($("who").dataset.html !== who) $("who").innerHTML = $("who").dataset.html = who;
+  // Redrawn only when it changes, so that a tap is never lost.
+  if ($("players").dataset.html !== players) $("players").innerHTML = $("players").dataset.html = players;
+  $("players").hidden = !players;
+  $("title").textContent = title;
+  $("hint").textContent = hint;
+  $("hint").hidden = !!players && !hint;
+  $("die").hidden = die === null;
+  // 0 means that the TV is still showing the roll, so the old one stays.
+  if (die) [...$("die").children].forEach((dot, i) => dot.classList.toggle("on", DOTS[die].includes(i)));
+  document.body.classList.toggle("waiting", waiting);
+  $("arrows").hidden = !arrows;
   $("ok").hidden = !ok;
   $("ok").textContent = ok;
+  $("change").hidden = !change;
 }
 
-function offline(text) {
-  for (const id of ["who", "die", "arrows", "ok"]) $(id).hidden = true;
-  $("title").textContent = text;
-  $("hint").textContent = "Is Ludo open on the TV?";
+function show() {
+  const { you, mine, taken, s } = news;
+  const hasPlayer = you === REST || you >= 1 && you <= s.players.length;
+  if (!hasPlayer || isPicking) return showPlayers();
+
+  const isBusy = s.screen === "BUSY";
+  // Until the TV has shown what happened, the phone does not tell who is next.
+  if (isBusy && !$("die").hidden) {
+    $("title").textContent = "\u00a0";
+    $("hint").textContent = "Watch the TV";
+    $("arrows").hidden = $("ok").hidden = true;
+    document.body.classList.add("waiting");
+    return;
+  }
+  const shown = you === REST ? s.player : you;
+  const who = s.screen === "MENU" && you === REST ? "Players without a phone"
+    : pawn(s.players[shown - 1]) + "<span>Player " + shown + "</span>";
+  const view = { who, change: true };
+  const [title, hint, ok] = SCREENS[s.screen] || [];
+  if (isBusy) {
+    Object.assign(view, { hint: "Watch the TV", die: 0, waiting: true });
+  } else if (s.screen === "MENU") {
+    Object.assign(view, { title: "Ready", hint: "Start or continue the game on the TV" });
+  } else if (s.screen === "WON") {
+    Object.assign(view, { title: s.player === you ? "You win!" : "Player " + s.player + " wins!", hint: "Start a new game on the TV" });
+  } else if (!mine) {
+    Object.assign(view, { title: "Player " + s.player, hint: "Waiting for their move", die: s.die, waiting: true });
+  } else {
+    const isOnly = s.screen === "CHOOSE_PIECE" && s.choices === 1;
+    Object.assign(view, { title, hint: isOnly ? "Only one can move" : hint, die: s.die, ok, arrows: s.choices > 1 });
+  }
+  draw(view);
+
+  const isMyTurn = mine && !isBusy && !!ok;
+  if (isMyTurn && !wasMine && navigator.vibrate) navigator.vibrate(120);
+  if (!isBusy) wasMine = isMyTurn;
 }
 
-async function request(url, options, time) {
-  const abort = new AbortController();
+function showPlayers() {
+  const { taken, s } = news;
+  const row = (player, color, name, isTaken) =>
+    `<button data-player="${player}" ${isTaken ? "disabled" : ""}>${pawn(color)}<span>${name}</span>${isTaken ? "<small>Taken</small>" : ""}</button>`;
+  const rows = s.players.map((color, i) => row(i + 1, color, "Player " + (i + 1), taken.includes(i + 1)));
+  draw({ title: "Who are you?", players: rows.join("") + row(REST, "#C4B393", "Everyone without a phone", false) });
+}
+
+function offline(title) {
+  draw({ title, hint: "Is Ludo open on the TV?" });
+}
+
+async function request(path, method, time, abort = new AbortController()) {
   const timer = setTimeout(() => abort.abort(), time);
   try {
-    const response = await fetch(url, { ...options, signal: abort.signal });
+    const response = await fetch(path, { method, headers: { "X-Ludo": id }, signal: abort.signal });
     if (!response.ok) throw new Error(response.status);
     return await response.text();
   } finally {
@@ -120,28 +190,46 @@ async function request(url, options, time) {
 }
 
 async function listen() {
+  let failures = 0;
   for (;;) {
     try {
-      const news = JSON.parse(await request("/state?v=" + version, {}, 20000));
-      if (news.v !== version) {
-        version = news.v;
-        show(news.s);
+      poll = new AbortController();
+      const known = news && !failures ? news.v : 0;
+      news = JSON.parse(await request("/state?v=" + known, "GET", 20000, poll));
+      failures = 0;
+      show();
+    } catch {
+      // One failure is normal after unlocking the phone, so it is tried again quietly.
+      if (++failures > 1) {
+        news = null;
+        offline("Reconnecting…");
       }
-    } catch (error) {
-      version = 0;
-      offline("Reconnecting…");
-      await new Promise(done => setTimeout(done, 1000));
+      await new Promise(done => setTimeout(done, failures > 1 ? 1000 : 100));
     }
   }
 }
 
 function press(action) {
-  // The version lets the TV ignore a second tap on something that has already changed.
-  request("/press?a=" + action + "&v=" + version, { method: "POST", headers: { "X-Ludo": "1" } }, 4000).catch(() => {});
+  // The number of the shown state lets the TV ignore a second tap on something that has already changed.
+  if (news) request("/press?a=" + action + "&g=" + news.g, "POST", 4000).catch(() => {});
 }
+
 $("left").onclick = () => press("LEFT");
 $("right").onclick = () => press("RIGHT");
 $("ok").onclick = () => press("OK");
+$("change").onclick = () => { isPicking = true; if (news) show(); };
+$("players").onclick = async event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  // When somebody else was faster, the next answer shows the player as taken.
+  try {
+    await request("/join?p=" + button.dataset.player, "POST", 4000);
+    isPicking = false;
+  } catch { }
+};
+// A phone that was locked may still be waiting for an answer that never comes.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && poll) poll.abort(); });
+
 offline("Connecting…");
 listen();
 </script>

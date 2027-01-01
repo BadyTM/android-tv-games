@@ -1,25 +1,36 @@
 package en.ludo.remote
 
+import en.ludo.rules.Seat
+import en.ludo.rules.playerOf
 import en.ludo.ui.GameSession
 import en.ludo.ui.Menu
+import en.ludo.ui.PieceColor
 
-/** What the phone shows, as JSON. The texts are in the page. */
+/** What the phones show, as JSON. The texts are in the page. */
 object PhoneState {
+    /** Number of the player on turn, from 1. After the end it is the winner. */
+    fun playerOnTurn(session: GameSession): Int =
+        ((session.winner ?: session.state.playerOf(session.state.current))?.ordinal ?: 0) + 1
+
     /**
-     * @param isBusy true while the TV shows an animation. The result must not be seen on the phone first.
-     * @param color color of the player on turn, as 0xRRGGBB
+     * @param isBusy true while the TV shows an animation. The result must not be seen on a phone first.
+     * @param colorOf color of the pieces as 0xRRGGBB
      */
-    fun encode(session: GameSession, isBusy: Boolean, color: Int): String {
-        val winner = session.winner
+    fun encode(session: GameSession, isBusy: Boolean, colorOf: (PieceColor) -> Int): String {
         val screen = when {
             isBusy -> "BUSY"
-            session.menu == Menu.END && winner != null -> "WON"
+            session.menu == Menu.END -> "WON"
             session.isMenuOpen -> "MENU"
             else -> session.prompt.name
         }
-        val player = (if (screen == "WON") winner else session.state.playerOf(session.state.current))?.ordinal ?: 0
-        val hex = "%06x".format(color and 0xFFFFFF)
+        // Without a running game, or while a new one is being set up, the phones already see the next one.
+        val isNext = session.menu == Menu.SETUP || session.gameToSave == null && session.winner == null
+        val count = if (isNext) session.playerCount else session.state.playerCount
+        val colors = if (isNext) session.chosenColors else session.gameColors
+        val players = Seat.entries.filter { playerOf(it, count) != null }
+            .joinToString(",") { "\"#%06x\"".format(colorOf(colors[it.ordinal]) and 0xFFFFFF) }
         val die = if (isBusy) 0 else session.shownRoll
-        return """{"screen":"$screen","player":${player + 1},"color":"#$hex","die":$die,"choices":${session.moves.size}}"""
+        return """{"screen":"$screen","player":${playerOnTurn(session)},"die":$die,""" +
+            """"choices":${session.moves.size},"players":[$players]}"""
     }
 }

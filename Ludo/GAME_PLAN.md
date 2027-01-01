@@ -42,8 +42,12 @@ Defaults to start with. Change them here first, then in code and tests.
 - Up / Down: move in a menu. Left / Right: change the selected setting.
 - The app always opens in the main menu: continue (only with an unfinished
   game), new game, sound, phone, quit.
-- Phone: when turned on in the menu, a phone on the same Wi-Fi can open the
-  address shown on the TV and roll, pick a piece and pass. The remote keeps working.
+- Phones: when turned on in the menu, the TV shows a QR code with its address for
+  phones on the same Wi-Fi. Everyone picks their player and then rolls, picks a
+  piece and passes on their own phone, only when on turn. One phone can also play
+  for everybody without a phone. The remote keeps working for every player.
+- A phone that was locked or reloaded stays the same player. When it is away for
+  25 seconds, another phone can take its place.
 - New game first opens a setup screen: number of players, their colors, then play. An
   unfinished game is kept until play is pressed.
 - Back: opens the main menu, from the game and from the win screen. On the setup
@@ -88,10 +92,13 @@ Trial version:
 - [x] One phone can roll, pick a piece and pass for whoever is on turn
 - [x] Tried with a real phone and the stick
 
-Only if the trial is good:
-- Every phone picks its player, others only watch whose turn it is
-- QR code instead of typing the address
-- Android 17 TVs need the local network permission. The stick has Android 14
+Full version:
+- [x] Every phone picks its player, others only watch whose turn it is
+- [x] QR code instead of typing the address
+- [ ] Tried with more real phones
+
+Known limit: Android 17 TVs need the local network
+permission. The stick has Android 14.
 
 ## Not doing
 Online play, accounts, AI opponents, store release.

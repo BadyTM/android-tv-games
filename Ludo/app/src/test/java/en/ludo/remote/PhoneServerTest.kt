@@ -15,7 +15,7 @@ import org.junit.Test
 
 class PhoneServerTest {
     private val presses = CopyOnWriteArrayList<Pair<PhoneAction, Int>>()
-    private val server = PhoneServer("<p>page</p>".toByteArray()) { action, version -> presses += action to version }
+    private val server = PhoneServer("<p>page</p>".toByteArray(), PhoneRoster()) { action, version -> presses += action to version }
     private var port = 0
 
     @Before
@@ -44,47 +44,70 @@ class PhoneServerTest {
         assertTrue(send("nonsense").startsWith("HTTP/1.1 400"))
     }
 
+    private fun headers(id: String) = "Host: 127.0.0.1:$port\r\nX-Ludo: $id\r\n"
+
+    /** The part of an answer behind the version, which starts at random. */
+    private fun String.withoutVersions() = substringAfter("\r\n\r\n").replace(Regex(""""[vg]":\d+,"""), "")
+
+    private fun String.version() = substringAfter("\"v\":").substringBefore(",").toInt()
+
     @Test
     fun `new state is sent at once, the known one only after a change`() {
-        server.publish("""{"a":1}""")
-        val known = server.version
-        assertTrue(send("GET /state?v=0").endsWith("""{"v":$known,"s":{"a":1}}"""))
+        server.publish("""{"a":1}""", 1)
+        val first = send("GET /state?v=0", headers(ANNA))
+        assertEquals("""{"you":0,"mine":false,"taken":[],"s":{"a":1}}""", first.withoutVersions())
 
         val answers = LinkedBlockingQueue<String>()
-        thread { answers += send("GET /state?v=$known") }
-        server.publish("""{"a":1}""")
+        thread { answers += send("GET /state?v=${first.version()}", headers(ANNA)) }
+        server.publish("""{"a":1}""", 1)
         assertEquals("The same state is not news", null, answers.poll(300, TimeUnit.MILLISECONDS))
-        server.publish("""{"a":2}""")
+        server.publish("""{"a":2}""", 1)
         val answer = answers.poll(3, TimeUnit.SECONDS)
         assertNotNull(answer)
-        assertTrue(answer!!.endsWith("""{"v":${known + 1},"s":{"a":2}}"""))
+        assertEquals("""{"you":0,"mine":false,"taken":[],"s":{"a":2}}""", answer!!.withoutVersions())
     }
 
     @Test
-    fun `button presses carry the version the phone was showing`() {
-        val headers = "Host: 10.0.0.5:$port\r\nX-Ludo: 1\r\n"
-        assertTrue(send("POST /press?a=OK&v=7", headers).startsWith("HTTP/1.1 200"))
-        assertEquals(listOf(PhoneAction.OK to 7), presses)
-        assertTrue(send("POST /press?a=JUMP&v=7", headers).startsWith("HTTP/1.1 400"))
-        assertTrue(send("POST /press?a=OK", headers).startsWith("HTTP/1.1 400"))
-        assertEquals(1, presses.size)
-    }
+    fun `phones pick players and only the one on turn may press`() {
+        server.publish("""{"a":1}""", 2)
+        val version = server.gameVersion
+        assertTrue(send("POST /press?a=OK&g=$version", headers(ANNA)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /join?p=1", headers(ANNA)).startsWith("HTTP/1.1 200"))
+        assertTrue(send("POST /join?p=1", headers(BEN)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /join?p=2", headers(BEN)).startsWith("HTTP/1.1 200"))
+        assertEquals("""{"you":1,"mine":false,"taken":[2],"s":{"a":1}}""", send("GET /state", headers(ANNA)).withoutVersions())
+        assertEquals("""{"you":2,"mine":true,"taken":[1],"s":{"a":1}}""", send("GET /state", headers(BEN)).withoutVersions())
 
-    @Test
-    fun `other web sites cannot press buttons`() {
-        assertTrue(send("POST /press?a=OK&v=7").startsWith("HTTP/1.1 400"))
-        assertTrue(send("POST /press?a=OK&v=7", "Host: example.com\r\nX-Ludo: 1\r\n").startsWith("HTTP/1.1 403"))
+        assertEquals("Joining does not change the game", version, server.gameVersion)
+        assertTrue(send("POST /press?a=OK&g=$version", headers(ANNA)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /press?a=OK&g=${version - 1}", headers(BEN)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /press?a=JUMP&g=$version", headers(BEN)).startsWith("HTTP/1.1 400"))
         assertTrue(presses.isEmpty())
+        assertTrue(send("POST /press?a=OK&g=$version", headers(BEN)).startsWith("HTTP/1.1 200"))
+        assertEquals(listOf(PhoneAction.OK to version), presses)
+    }
+
+    @Test
+    fun `other web sites cannot reach the game`() {
+        assertTrue(send("POST /join?p=1").startsWith("HTTP/1.1 400"))
+        assertTrue(send("GET /state").startsWith("HTTP/1.1 400"))
+        assertTrue(send("POST /join?p=1", "Host: example.com\r\nX-Ludo: $ANNA\r\n").startsWith("HTTP/1.1 403"))
+        assertTrue(send("POST /join?p=1", headers("<b>")).startsWith("HTTP/1.1 400"))
     }
 
     @Test
     fun `stopping closes the port and releases waiting phones`() {
         val answers = LinkedBlockingQueue<String>()
-        val version = server.version
-        thread { answers += send("GET /state?v=$version") }
+        val version = send("GET /state", headers(ANNA)).version()
+        thread { answers += send("GET /state?v=$version", headers(ANNA)) }
         assertEquals(null, answers.poll(300, TimeUnit.MILLISECONDS))
         server.stop()
         assertNotNull(answers.poll(3, TimeUnit.SECONDS))
         assertFalse(runCatching { Socket("127.0.0.1", port).close() }.isSuccess)
+    }
+
+    private companion object {
+        const val ANNA = "anna0001"
+        const val BEN = "ben00002"
     }
 }

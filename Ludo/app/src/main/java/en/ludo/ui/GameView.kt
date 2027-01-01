@@ -17,6 +17,7 @@ import android.view.View
 import en.ludo.R
 import en.ludo.remote.PhoneAction
 import en.ludo.remote.PhoneState
+import en.ludo.remote.QrCode
 import en.ludo.rules.FIRST_HOME
 import en.ludo.rules.GameState
 import en.ludo.rules.Move
@@ -25,6 +26,7 @@ import en.ludo.rules.PLAYER_COUNTS
 import en.ludo.rules.Seat
 import en.ludo.rules.YARD
 import en.ludo.rules.playerOf
+import kotlin.math.floor
 
 /**
  * Draws the game and passes remote control buttons to [session].
@@ -52,6 +54,7 @@ class GameView(
     private val highlightPaint = strokePaint(highlightColor)
     private val highlightEdgePaint = strokePaint(context.getColor(R.color.line))
     private val ghostPaint = fillPaint(Color.TRANSPARENT)
+    private val qrPaint = fillPaint(Color.BLACK)
     private val inkPaint = fillPaint(context.getColor(R.color.line))
     private val palettePaints = PieceColor.entries.map { fillPaint(context.getColor(it.colorRes)) }
 
@@ -92,10 +95,13 @@ class GameView(
     private val noNetworkText = context.getString(R.string.phone_no_network)
     private val appName = context.getString(R.string.app_name)
 
-    /** Where to open the page on the phone, or null when it is not available. */
+    private var qrCode: QrCode? = null
+
+    /** Where to open the page on a phone, or null when it is not available. */
     var phoneAddress: String? = null
         set(value) {
             field = value
+            qrCode = value?.let { QrCode("http://$it") }
             invalidate()
         }
 
@@ -157,7 +163,7 @@ class GameView(
         return true
     }
 
-    /** A button on the phone. It only plays, menus belong to the remote. */
+    /** A button on a phone. It only plays, menus belong to the remote. */
     fun pressOnPhone(action: PhoneAction) {
         if (animation.isRunning || session.isMenuOpen) return
         when (action) {
@@ -168,11 +174,9 @@ class GameView(
         refresh()
     }
 
-    /** What the phone should show now. */
-    fun phoneState(): String {
-        val seat = (session.winner?.let { winner -> SEATS.first { session.state.playerOf(it) == winner } }) ?: session.state.current
-        return PhoneState.encode(session, animation.isRunning, seatPaints[seat.ordinal].color)
-    }
+    /** What the phones should show now. */
+    fun phoneState(): String =
+        PhoneState.encode(session, animation.isRunning) { palettePaints[it.ordinal].color }
 
     private fun refresh() {
         invalidate()
@@ -562,23 +566,39 @@ class GameView(
             }
             top += step
         }
-        if (session.menu == Menu.MAIN && session.isPhoneOn) drawPhoneAddress(canvas, center - halfWidth * 1.15f)
+        if (session.isPhoneOn) drawPhoneAddress(canvas, center - halfWidth * 1.15f)
     }
 
-    /** Between the left margin and the menu. */
+    /** QR code and address, between the left margin and the menu. */
     private fun drawPhoneAddress(canvas: Canvas, menuLeft: Float) {
         val center = (margin + menuLeft) / 2
-        val y = height / 2f
-        val half = (menuLeft - margin) / 2 - cellSize * 0.2f
+        val middle = height / 2f
+        val half = (menuLeft - margin) / 2 - cellSize * 0.1f
         val corner = cellSize * 0.4f
-        canvas.drawRoundRect(center - half, y - cellSize * 1.2f, center + half, y + cellSize, corner, corner, panelPaint)
+        val code = qrCode
         val address = phoneAddress
-        if (address == null) {
-            canvas.drawText(noNetworkText, center, y, textPaint)
-        } else {
-            canvas.drawText(phoneHintText, center, y - cellSize * 0.4f, textPaint)
-            canvas.drawText(address, center, y + cellSize * 0.5f, titlePaint)
+        if (code == null || address == null) {
+            canvas.drawRoundRect(center - half, middle - cellSize, center + half, middle + cellSize, corner, corner, panelPaint)
+            canvas.drawText(noNetworkText, center, middle + cellSize * 0.18f, textPaint)
+            return
         }
+        // Whole pixels, so that no thin lines show between the squares.
+        val square = floor(minOf(half * 2 - cellSize * 0.4f, cellSize * 5.6f) / (QrCode.SIZE + 2 * QR_BORDER))
+        val size = square * (QrCode.SIZE + 2 * QR_BORDER)
+        val left = floor(center - size / 2)
+        val top = floor(middle - size / 2)
+        canvas.drawRoundRect(
+            center - half, top - cellSize * 1.1f, center + half, top + size + cellSize * 1.2f, corner, corner, panelPaint,
+        )
+        canvas.drawText(phoneHintText, center, top - cellSize * 0.35f, textPaint)
+        canvas.drawRect(left, top, left + size, top + size, fieldPaint)
+        for (y in 0 until QrCode.SIZE) for (x in 0 until QrCode.SIZE) {
+            if (!code.isDark(x, y)) continue
+            val squareLeft = left + (x + QR_BORDER) * square
+            val squareTop = top + (y + QR_BORDER) * square
+            canvas.drawRect(squareLeft, squareTop, squareLeft + square, squareTop + square, qrPaint)
+        }
+        canvas.drawText(address, center, top + size + cellSize * 0.8f, textPaint)
     }
 
     /** Player, piece and name of the color, so that the choice does not depend on seeing colors. */
@@ -619,6 +639,9 @@ class GameView(
         const val PIECE_BASE_RADIUS = 0.33f
         const val GLOW_RADIUS = 0.72f
         const val GHOST_ALPHA = 130
+
+        /** Light border that scanners need, in squares of the QR code. */
+        const val QR_BORDER = 4
 
         const val HOP_HEIGHT = 0.35f
 

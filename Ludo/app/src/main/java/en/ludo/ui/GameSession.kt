@@ -49,7 +49,7 @@ class GameSession(
     var isSoundOn = isSoundOn
         private set
 
-    /** True when a phone may roll and move pieces too. */
+    /** True when phones may roll and move pieces too. */
     var isPhoneOn = isPhoneOn
         private set
 

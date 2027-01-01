@@ -18,26 +18,32 @@ import kotlin.random.Random
 enum class PhoneAction { OK, LEFT, RIGHT }
 
 /**
- * A tiny web server for a phone on the same Wi-Fi. It serves one page, which waits for the newest
+ * A tiny web server for phones on the same Wi-Fi. It serves one page, which waits for the newest
  * [publish]ed state and sends button presses back. Has no Android dependencies.
  *
  * @param page the HTML page
- * @param onAction a button press with the version of the state the phone was showing. Called on a
- * server thread.
+ * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
+ * @param onAction a button press of a phone that is on turn, with the [gameVersion] it was showing.
+ * Called on a server thread.
  */
 class PhoneServer(
     private val page: ByteArray,
+    private val roster: PhoneRoster,
     private val onAction: (action: PhoneAction, version: Int) -> Unit,
 ) {
     private val lock = Object()
     private var socket: ServerSocket? = null
     private var isStopped = false
     private var state = "{}"
+    private var playerOnTurn = 0
 
     /** Starts at random, so that a page left open from an earlier run never matches by accident. */
-    var version = Random.nextInt(1, 1_000_000)
+    var gameVersion = Random.nextInt(1, 1_000_000)
         get() = synchronized(lock) { field }
         private set
+
+    /** Also changes when a phone picks a player. */
+    private var version = gameVersion
 
     private val workers = ThreadPoolExecutor(0, MAX_CONNECTIONS, 10, TimeUnit.SECONDS, SynchronousQueue())
 
@@ -59,13 +65,19 @@ class PhoneServer(
         }
     }
 
-    /** Shows [json] on the phone. Does nothing when it has not changed. */
-    fun publish(json: String) = synchronized(lock) {
+    /** Shows [json] on the phones. Does nothing when it has not changed. */
+    fun publish(json: String, player: Int) = synchronized(lock) {
         if (json != state) {
             state = json
-            version++
-            lock.notifyAll()
+            playerOnTurn = player
+            gameVersion++
+            notifyPhones()
         }
+    }
+
+    private fun notifyPhones() {
+        version++
+        lock.notifyAll()
     }
 
     fun stop() {
@@ -129,37 +141,53 @@ class PhoneServer(
         // Other web sites opened on the phone must not reach the game under a name of their own.
         !request.isForIpAddress -> Response("403 Forbidden")
         request.method == "GET" && request.path == "/" -> Response("200 OK", "text/html", page)
+        request.path !in PHONE_PATHS -> Response("404 Not Found")
+        // A page of another site cannot add this header without asking first.
+        request.phoneId == null -> Response("400 Bad Request")
         request.method == "GET" && request.path == "/state" ->
-            Response("200 OK", "application/json", awaitState(request.query["v"]?.toIntOrNull()).toByteArray())
-        request.method == "POST" && request.path == "/press" -> press(request)
-        else -> Response("404 Not Found")
+            Response("200 OK", "application/json", awaitState(request.phoneId, request.number("v")).toByteArray())
+        request.method == "POST" && request.path == "/join" -> join(request.phoneId, request)
+        request.method == "POST" && request.path == "/press" -> press(request.phoneId, request)
+        else -> Response("405 Method Not Allowed")
     }
 
-    private fun press(request: HttpRequest): Response {
-        val action = PhoneAction.entries.find { it.name == request.query["a"] }
-        val shown = request.query["v"]?.toIntOrNull()
-        // A page of another site cannot add this header without asking first.
-        if (!request.isFromPage || action == null || shown == null) return Response("400 Bad Request")
+    private fun join(id: String, request: HttpRequest): Response = synchronized(lock) {
+        val player = request.number("p") ?: return Response("400 Bad Request")
+        if (!roster.join(id, player)) return Response("409 Conflict")
+        notifyPhones()
+        return Response("200 OK")
+    }
+
+    private fun press(id: String, request: HttpRequest): Response {
+        val action = PhoneAction.entries.find { it.name == request.query["a"] } ?: return Response("400 Bad Request")
+        val shown = request.number("g") ?: return Response("400 Bad Request")
+        synchronized(lock) {
+            // A late or repeated tap meant something that is no longer on the screen.
+            if (shown != gameVersion || !roster.mayPlay(id, playerOnTurn)) return Response("409 Conflict")
+        }
         onAction(action, shown)
         return Response("200 OK")
     }
 
     /** Waits until there is something newer than [known], but not so long that the phone gives up. */
-    private fun awaitState(known: Int?): String = synchronized(lock) {
+    private fun awaitState(id: String, known: Int?): String = synchronized(lock) {
+        roster.touch(id)
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(POLL_TIME)
         while (version == known && !isStopped) {
             val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
             if (left <= 0) break
             lock.wait(left)
         }
-        """{"v":$version,"s":$state}"""
+        """{"v":$version,"g":$gameVersion,"you":${roster.choiceOf(id)},"mine":${roster.mayPlay(id, playerOnTurn)},""" +
+            """"taken":${roster.takenFor(id)},"s":$state}"""
     }
 
     private class Response(val status: String, val type: String = "text/plain", val body: ByteArray = ByteArray(0))
 
     companion object {
         const val DEFAULT_PORT = 8080
-        private const val MAX_CONNECTIONS = 16
+        private const val MAX_CONNECTIONS = 24
+        private val PHONE_PATHS = setOf("/state", "/join", "/press")
         private const val READ_TIMEOUT = 5_000
         private const val POLL_TIME = 15_000L
 
@@ -186,10 +214,15 @@ internal class HttpRequest(
     private val headers: Map<String, String>,
 ) {
     val isForIpAddress: Boolean get() = headers["host"]?.matches(IP_HOST) == true
-    val isFromPage: Boolean get() = "x-ludo" in headers
+
+    /** Random id of the phone, made up by the page. */
+    val phoneId: String? = headers["x-ludo"]?.takeIf { it.matches(PHONE_ID) }
+
+    fun number(name: String): Int? = query[name]?.toIntOrNull()
 
     companion object {
         private const val MAX_HEAD = 8192
+        private val PHONE_ID = Regex("[a-z0-9]{8,32}")
         private val IP_HOST = Regex("""\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?""")
 
         /** Returns null for anything that is not a short, well formed request. */

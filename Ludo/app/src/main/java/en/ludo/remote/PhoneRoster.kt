@@ -47,7 +47,7 @@ class PhoneRoster(private val now: () -> Long = System::currentTimeMillis) {
 
         /** One phone shared by all players who do not have their own. */
         const val REST = 9
-        private val PLAYERS = 1..4
+        val PLAYERS = 1..4
 
         /** Longer than one waiting request of the page. */
         const val AWAY_TIME = 25_000L

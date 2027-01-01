@@ -2,6 +2,7 @@ package en.ludo.ui
 
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
+import en.ludo.rules.Player
 import en.ludo.rules.RandomDice
 import en.ludo.rules.Seat.A
 import en.ludo.rules.Seat.C
@@ -153,9 +154,7 @@ class GameSessionTest {
         session.left()
         session.left()
         assertEquals(4, session.playerCount)
-        session.pressOk(5) // Confirms the number and four colors.
-        assertEquals(MenuItem.PLAY, session.menuItems[session.selectedMenuIndex])
-        session.ok()
+        session.choose(MenuItem.PLAY)
         assertNull(session.menu)
         assertEquals(4, session.state.playerCount)
     }
@@ -242,6 +241,29 @@ class GameSessionTest {
         assertTrue(session.isMenuOpen)
         session.ok()
         assertTrue(session.isSoundOn)
+    }
+
+    @Test
+    fun `names are typed on the setup screen and kept`() {
+        val asked = mutableListOf<Player>()
+        val session = GameSession(GameRules { 1 }, onEditName = { asked += it }, onQuit = {})
+        session.choose(MenuItem.NEW_GAME)
+        session.ok()
+        assertEquals(MenuItem.COLOR_A, session.selectedMenuItem)
+        session.choose(MenuItem.COLOR_C)
+        assertEquals("The second of two players sits opposite", listOf(Player.TWO), asked)
+        session.finishEditingName(Player.TWO, "  Eva\n Nov\u00e1 ")
+        assertEquals(listOf("", "Eva Nov\u00e1", "", ""), session.names)
+        assertEquals(MenuItem.PLAY, session.selectedMenuItem)
+        session.ok()
+        assertEquals("Eva Nov\u00e1", session.names[1])
+    }
+
+    @Test
+    fun `typed names become one short line`() {
+        assertEquals("", PlayerName.clean(" \n\t "))
+        assertEquals("abcdefghijkl", PlayerName.clean("abcdefghijklmnop"))
+        assertEquals("\uD83D\uDE00".repeat(12), PlayerName.clean("\uD83D\uDE00".repeat(13)))
     }
 
     @Test

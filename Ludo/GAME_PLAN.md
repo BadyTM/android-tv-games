@@ -12,6 +12,7 @@ Defaults to start with. Change them here first, then in code and tests.
   and 4 home fields.
 - Every player has one seat. 2 players sit opposite each other, 3 players leave
   the last seat empty. Fields of empty seats are grey.
+- Players can have names of up to 12 characters. Without one they are Player 1 and so on.
 - Players choose their colors before the game: red, orange, yellow, green, teal,
   blue, purple, pink, black. A color can be used only once.
 - Player 1 starts, then clockwise around the board, so players always alternate.
@@ -48,7 +49,8 @@ Defaults to start with. Change them here first, then in code and tests.
   for everybody without a phone. The remote keeps working for every player.
 - A phone that was locked or reloaded stays the same player. When it is away for
   25 seconds, another phone can take its place.
-- New game first opens a setup screen: number of players, their colors, then play. An
+- New game first opens a setup screen: number of players, their colors (Left / Right)
+  and names (OK), then play. Names can be typed on the phones too. An
   unfinished game is kept until play is pressed.
 - Back: opens the main menu, from the game and from the win screen. On the setup
   screen it goes one step back, in the main menu it quits.
@@ -84,7 +86,7 @@ Defaults to start with. Change them here first, then in code and tests.
 - Special fields: shield, swap places, extra roll
 - Short mode with fewer pieces
 
-### Phase 5: phones as controllers (current)
+### Phase 5: phones as controllers
 Over the home Wi-Fi, with a web page served by the game. Nothing to install on
 the phone, no internet, no extra libraries.
 
@@ -99,6 +101,10 @@ Full version:
 
 Known limit: Android 17 TVs need the local network
 permission. The stick has Android 14.
+
+### Phase 6: names and more players (current)
+- [x] Names of the players, typed on the TV or on the phones
+- [ ] Boards for more than 4 players
 
 ## Not doing
 Online play, accounts, AI opponents, store release.

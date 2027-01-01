@@ -21,7 +21,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #who { display: flex; align-items: center; gap: 12px; font-size: 22px; }
 svg { width: 52px; height: 52px; flex: none; }
 #middle { display: flex; flex-direction: column; align-items: center; gap: 24px; }
-h1 { margin: 0; font-size: 34px; }
+h1 { margin: 0; font-size: 34px; overflow-wrap: anywhere; }
 #hint { margin: 0; font-size: 18px; min-height: 1.4em; }
 #die {
   display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center;
@@ -44,6 +44,14 @@ button {
   border-radius: 38px; font-size: 22px; text-align: left;
 }
 #players button span { flex: 1; }
+#name {
+  width: 100%; max-width: 420px; min-height: 64px; padding: 0 24px; border: 2px solid #A9BDB6; border-radius: 32px;
+  background: #0E211D; color: #FFFBF2; font: inherit; font-size: 22px; text-align: center;
+  user-select: text; -webkit-user-select: text;
+}
+#name::placeholder { color: #A9BDB6; }
+#name:focus { outline: none; border-color: #FFC400; }
+#who span { overflow-wrap: anywhere; text-align: left; }
 #players small { font-size: 16px; font-weight: 400; }
 #players button:disabled { background: none; box-shadow: inset 0 0 0 2px #24473F; color: #A9BDB6; }
 button:active { transform: scale(.97); }
@@ -61,6 +69,7 @@ button:focus-visible { outline: 4px solid #FFFBF2; outline-offset: 3px; }
     <div id="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h1 id="title" aria-live="polite"></h1>
     <p id="hint"></p>
+    <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="done">
     <div id="players"></div>
   </div>
   <div id="buttons">
@@ -92,15 +101,24 @@ let isPicking = false; // Changing the player.
 let wasMine = false;
 let poll = null;
 
+function store(key, value) {
+  try { localStorage.setItem(key, value); } catch { } // Private browsing.
+}
+
+function load(key) {
+  try { return localStorage.getItem(key) || ""; } catch { return ""; }
+}
+
+const nameOf = number => news.s.players[number - 1].name || "Player " + number;
+
+// Names are typed by people, so they must not become part of the page.
+const escape = text => text.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+
 function loadId() {
   const make = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
-  try {
-    const saved = localStorage.getItem("ludo-id") || make();
-    localStorage.setItem("ludo-id", saved);
-    return saved;
-  } catch {
-    return make(); // Private browsing. Works until the page is closed.
-  }
+  const saved = load("ludo-id") || make();
+  store("ludo-id", saved);
+  return saved;
 }
 
 function pawn(color) {
@@ -114,7 +132,7 @@ function draw({ who = "", title = "\u00a0", hint = "", die = null, arrows = fals
   if ($("who").dataset.html !== who) $("who").innerHTML = $("who").dataset.html = who;
   // Redrawn only when it changes, so that a tap is never lost.
   if ($("players").dataset.html !== players) $("players").innerHTML = $("players").dataset.html = players;
-  $("players").hidden = !players;
+  $("players").hidden = $("name").hidden = !players;
   $("title").textContent = title;
   $("hint").textContent = hint;
   $("hint").hidden = !!players && !hint;
@@ -144,7 +162,7 @@ function show() {
   }
   const shown = you === REST ? s.player : you;
   const who = s.screen === "MENU" && you === REST ? "Players without a phone"
-    : pawn(s.players[shown - 1]) + "<span>Player " + shown + "</span>";
+    : pawn(s.players[shown - 1].color) + "<span>" + escape(nameOf(shown)) + "</span>";
   const view = { who, change: true };
   const [title, hint, ok] = SCREENS[s.screen] || [];
   if (isBusy) {
@@ -152,9 +170,9 @@ function show() {
   } else if (s.screen === "MENU") {
     Object.assign(view, { title: "Ready", hint: "Start or continue the game on the TV" });
   } else if (s.screen === "WON") {
-    Object.assign(view, { title: s.player === you ? "You win!" : "Player " + s.player + " wins!", hint: "Start a new game on the TV" });
+    Object.assign(view, { title: s.player === you ? "You win!" : nameOf(s.player) + " wins!", hint: "Start a new game on the TV" });
   } else if (!mine) {
-    Object.assign(view, { title: "Player " + s.player, hint: "Waiting for their move", die: s.die, waiting: true });
+    Object.assign(view, { title: nameOf(s.player), hint: "Waiting for their move", die: s.die, waiting: true });
   } else {
     const isOnly = s.screen === "CHOOSE_PIECE" && s.choices === 1;
     Object.assign(view, { title, hint: isOnly ? "Only one can move" : hint, die: s.die, ok, arrows: s.choices > 1 });
@@ -170,7 +188,7 @@ function showPlayers() {
   const { taken, s } = news;
   const row = (player, color, name, isTaken) =>
     `<button data-player="${player}" ${isTaken ? "disabled" : ""}>${pawn(color)}<span>${name}</span>${isTaken ? "<small>Taken</small>" : ""}</button>`;
-  const rows = s.players.map((color, i) => row(i + 1, color, "Player " + (i + 1), taken.includes(i + 1)));
+  const rows = s.players.map((player, i) => row(i + 1, player.color, escape(nameOf(i + 1)), taken.includes(i + 1)));
   draw({ title: "Who are you?", players: rows.join("") + row(REST, "#C4B393", "Everyone without a phone", false) });
 }
 
@@ -223,13 +241,17 @@ $("players").onclick = async event => {
   if (!button) return;
   // When somebody else was faster, the next answer shows the player as taken.
   try {
-    await request("/join?p=" + button.dataset.player, "POST", 4000);
+    const name = $("name").value.trim();
+    store("ludo-name", name);
+    await request("/join?p=" + button.dataset.player + "&name=" + encodeURIComponent(name), "POST", 4000);
     isPicking = false;
   } catch { }
 };
 // A phone that was locked may still be waiting for an answer that never comes.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && poll) poll.abort(); });
 
+$("name").value = load("ludo-name");
+$("name").onkeydown = event => { if (event.key === "Enter") event.target.blur(); };
 offline("Connecting…");
 listen();
 </script>

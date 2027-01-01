@@ -72,12 +72,11 @@ class GameView(
     private val darkSmallTextPaint = textPaint(context.getColor(R.color.line), bold = true)
     private val darkTextPaint = textPaint(context.getColor(R.color.line), bold = true)
 
-    private val playerNames = listOf(
-        R.string.player_1, R.string.player_2, R.string.player_3, R.string.player_4,
-    ).map(context::getString)
-    private val winTexts = listOf(
-        R.string.player_1_wins, R.string.player_2_wins, R.string.player_3_wins, R.string.player_4_wins,
-    ).map(context::getString)
+    /** Names and win titles by player, made again when somebody changes their name. */
+    private var shownNames: List<String> = emptyList()
+    private var playerNames: List<String> = emptyList()
+    private var winTexts: List<String> = emptyList()
+    private val setupHintText = context.getString(R.string.setup_hint)
     private val paletteNames = PieceColor.entries.map { context.getString(it.nameRes) }
     private val promptTexts = Prompt.entries.map { context.getString(it.textRes) }
     private val hintTexts = Prompt.entries.map { context.getString(it.hintRes) }
@@ -122,6 +121,7 @@ class GameView(
         isFocusable = true
         isFocusableInTouchMode = true
         defaultFocusHighlightEnabled = false
+        updateNames()
     }
 
     // Input
@@ -178,9 +178,19 @@ class GameView(
     fun phoneState(): String =
         PhoneState.encode(session, animation.isRunning) { palettePaints[it.ordinal].color }
 
-    private fun refresh() {
+    /** Must be called after every change of the session. */
+    fun refresh() {
+        if (session.names != shownNames) updateNames()
         invalidate()
         onChange()
+    }
+
+    private fun updateNames() {
+        shownNames = session.names
+        playerNames = shownNames.mapIndexed { index, name ->
+            name.ifEmpty { context.getString(R.string.player_number, index + 1) }
+        }
+        winTexts = playerNames.map { context.getString(R.string.player_wins, it) }
     }
 
     private fun isGameKey(keyCode: Int): Boolean = when (keyCode) {
@@ -478,7 +488,7 @@ class GameView(
         drawPawn(canvas, pawnX, top + height / 2, 1.1f, paint)
 
         val contentCenter = (pawnX + cellSize * 0.5f + left + panelWidth - inset) / 2
-        canvas.drawText(label, contentCenter, top + cellSize * 0.65f, textPaint)
+        drawFitted(canvas, label, contentCenter, top + cellSize * 0.65f, left + panelWidth - inset - pawnX - cellSize * 0.6f, textPaint)
 
         val positions = state.piecesOf(seat)
         var home = 0
@@ -490,6 +500,14 @@ class GameView(
             if (dot < home) canvas.drawCircle(x, top + cellSize * 1.1f, dotRadius, fieldPaint)
             canvas.drawCircle(x, top + cellSize * 1.1f, dotRadius, lightLinePaint)
         }
+    }
+
+    /** Text squeezed to [maxWidth] when it is longer. Keeps its height, so it stays readable. */
+    private fun drawFitted(canvas: Canvas, text: String, x: Float, y: Float, maxWidth: Float, paint: Paint) {
+        val textWidth = paint.measureText(text)
+        if (textWidth > maxWidth) paint.textScaleX = maxWidth / textWidth
+        canvas.drawText(text, x, y, paint)
+        paint.textScaleX = 1f
     }
 
     private fun drawRollingDie(canvas: Canvas, x: Float, y: Float) {
@@ -566,6 +584,9 @@ class GameView(
             }
             top += step
         }
+        if (session.selectedMenuItem?.seat != null) {
+            canvas.drawText(setupHintText, center, top + cellSize * 0.3f, textPaint)
+        }
         if (session.isPhoneOn) drawPhoneAddress(canvas, center - halfWidth * 1.15f)
     }
 
@@ -607,7 +628,7 @@ class GameView(
         val color = session.chosenColors[seat.ordinal].ordinal
         val paint = if (isSelected) darkSmallTextPaint else textPaint
         val baseline = y + cellSize * 0.18f
-        canvas.drawText(playerNames[player.ordinal], center - cellSize * 2.1f, baseline, paint)
+        drawFitted(canvas, playerNames[player.ordinal], center - cellSize * 2.1f, baseline, cellSize * 3f, paint)
         canvas.drawCircle(center, y, cellSize * 0.5f, fieldPaint)
         drawPawn(canvas, center, y, 1.1f, palettePaints[color])
         canvas.drawText(paletteNames[color], center + cellSize * 2.1f, baseline, paint)

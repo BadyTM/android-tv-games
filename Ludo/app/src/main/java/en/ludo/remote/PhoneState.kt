@@ -28,9 +28,18 @@ object PhoneState {
         val count = if (isNext) session.playerCount else session.state.playerCount
         val colors = if (isNext) session.chosenColors else session.gameColors
         val players = Seat.entries.filter { playerOf(it, count) != null }
-            .joinToString(",") { "\"#%06x\"".format(colorOf(colors[it.ordinal]) and 0xFFFFFF) }
+            .joinToString(",") {
+                val name = session.names[checkNotNull(playerOf(it, count)).ordinal]
+                val color = "%06x".format(colorOf(colors[it.ordinal]) and 0xFFFFFF)
+                """{"name":${quote(name)},"color":"#$color"}"""
+            }
         val die = if (isBusy) 0 else session.shownRoll
         return """{"screen":"$screen","player":${playerOnTurn(session)},"die":$die,""" +
             """"choices":${session.moves.size},"players":[$players]}"""
     }
+
+    /** Names are the only free text. Everything unusual is escaped, which JSON allows for any character. */
+    private fun quote(text: String): String = text.map {
+        if (it in ' '..'~' && it != '"' && it != '\\') it.toString() else "\\u%04x".format(it.code)
+    }.joinToString("", "\"", "\"")
 }

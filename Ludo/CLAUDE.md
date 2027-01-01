@@ -23,8 +23,9 @@ Sources in `app/src/main/java/en/ludo/`:
 - `remote/`: `PhoneServer` (small web server for phones on the same Wi-Fi),
   `PhoneRoster` (which phone plays for whom), `PhoneState` (what they show) and
   `QrCode`. Pure Kotlin. The page is `res/raw/phone.html`.
-- `GameStorage`: unfinished game, sound, phone, player count and colors in `SharedPreferences`.
+- `GameStorage`: unfinished game, sound, phone, names, player count and colors in `SharedPreferences`.
 - `res/raw/`: original sounds synthesized for this game, no third-party audio.
+- `NameDialog`: types a name with the keyboard of the TV.
 - `MainActivity`: hosts the view, handles the lifecycle and runs the phone server.
 
 `rules/` knows only seats A to D. Their colors (`PieceColor`) belong to `ui/`.

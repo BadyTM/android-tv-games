@@ -44,6 +44,8 @@ class GameSession(
     isPhoneOn: Boolean = false,
     playerCount: Int = PLAYER_COUNTS.first,
     chosenColors: List<PieceColor> = PieceColor.DEFAULTS,
+    names: List<String> = List(Player.entries.size) { "" },
+    private val onEditName: (Player) -> Unit = {},
     private val onQuit: () -> Unit,
 ) {
     var isSoundOn = isSoundOn
@@ -55,6 +57,10 @@ class GameSession(
 
     /** Used for the next new game. The running one keeps its own number. */
     var playerCount = playerCount
+        private set
+
+    /** Names by player, empty for those who have not typed any. Kept for the next games. */
+    var names = names
         private set
 
     /** Colors for the next new game, by seat. Always four different ones, even with fewer players. */
@@ -153,6 +159,17 @@ class GameSession(
         if (menu != Menu.MAIN) openMenu(Menu.MAIN)
     }
 
+    fun rename(player: Player, name: String) {
+        names = names.mapIndexed { index, old -> if (index == player.ordinal) PlayerName.clean(name) else old }
+    }
+
+    /** The name asked for by onEditName was typed on the TV. Goes on to the next setting. */
+    fun finishEditingName(player: Player, name: String) {
+        rename(player, name)
+        val seat = selectedMenuItem?.seat
+        if (menu == Menu.SETUP && seat != null && playerOf(seat, playerCount) == player) selectMenuItem(1)
+    }
+
     private fun roll(): GameEvent {
         val rolled = rules.roll(state)
         when {
@@ -244,8 +261,9 @@ class GameSession(
                 menuBeforeSetup = menu ?: Menu.MAIN
                 openMenu(Menu.SETUP)
             }
-            MenuItem.PLAYERS, MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D ->
-                selectMenuItem(1) // Confirms the setting and goes on.
+            MenuItem.PLAYERS -> selectMenuItem(1) // Confirms the setting and goes on.
+            MenuItem.COLOR_A, MenuItem.COLOR_B, MenuItem.COLOR_C, MenuItem.COLOR_D ->
+                item.seat?.let { playerOf(it, playerCount) }?.let(onEditName)
             MenuItem.PLAY -> {
                 closeMenu()
                 winner = null

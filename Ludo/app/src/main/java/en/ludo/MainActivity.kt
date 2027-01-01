@@ -9,6 +9,7 @@ import en.ludo.remote.PhoneRoster
 import en.ludo.remote.PhoneServer
 import en.ludo.remote.PhoneState
 import en.ludo.rules.GameRules
+import en.ludo.rules.Player
 import en.ludo.rules.RandomDice
 import en.ludo.ui.GameSession
 import en.ludo.ui.GameView
@@ -36,6 +37,8 @@ class MainActivity : Activity() {
             isPhoneOn = storage.loadPhoneOn(),
             playerCount = storage.loadPlayerCount(),
             chosenColors = storage.loadChosenColors(),
+            names = storage.loadNames(),
+            onEditName = ::editName,
             onQuit = ::finish,
         )
         sounds = SoundPlayer(this)
@@ -75,6 +78,19 @@ class MainActivity : Activity() {
         sounds.release()
     }
 
+    private fun editName(player: Player) {
+        val title = getString(R.string.player_number, player.ordinal + 1)
+        showNameDialog(this, title, session.names[player.ordinal]) { name ->
+            session.finishEditingName(player, name)
+            gameView.refresh()
+        }
+    }
+
+    private fun renameFromPhone(number: Int, name: String) = runOnUiThread {
+        session.rename(Player.entries[number - 1], name)
+        gameView.refresh()
+    }
+
     /** Starts or stops the server when needed and sends the phones what changed in the game. */
     private fun updatePhone() {
         val isWanted = isOnScreen && session.isPhoneOn
@@ -91,7 +107,7 @@ class MainActivity : Activity() {
     private fun startPhoneServer(): PhoneServer {
         val page = resources.openRawResource(R.raw.phone).use { it.readBytes() }
         lateinit var server: PhoneServer
-        server = PhoneServer(page, phoneRoster) { action, version ->
+        server = PhoneServer(page, phoneRoster, ::renameFromPhone) { action, version ->
             runOnUiThread {
                 // The game may have moved on before this runs.
                 if (server === phoneServer && version == server.gameVersion) gameView.pressOnPhone(action)

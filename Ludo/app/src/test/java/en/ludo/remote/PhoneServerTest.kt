@@ -15,7 +15,10 @@ import org.junit.Test
 
 class PhoneServerTest {
     private val presses = CopyOnWriteArrayList<Pair<PhoneAction, Int>>()
-    private val server = PhoneServer("<p>page</p>".toByteArray(), PhoneRoster()) { action, version -> presses += action to version }
+    private val names = CopyOnWriteArrayList<Pair<Int, String>>()
+    private val server = PhoneServer(
+        "<p>page</p>".toByteArray(), PhoneRoster(), { player, name -> names += player to name },
+    ) { action, version -> presses += action to version }
     private var port = 0
 
     @Before
@@ -85,6 +88,16 @@ class PhoneServerTest {
         assertTrue(presses.isEmpty())
         assertTrue(send("POST /press?a=OK&g=$version", headers(BEN)).startsWith("HTTP/1.1 200"))
         assertEquals(listOf(PhoneAction.OK to version), presses)
+    }
+
+    @Test
+    fun `name comes with the player, but never for a taken one`() {
+        assertTrue(send("POST /join?p=2&name=Ji%C5%99%C3%AD%20%26%20Eva", headers(ANNA)).startsWith("HTTP/1.1 200"))
+        assertTrue(send("POST /join?p=2&name=Ben", headers(BEN)).startsWith("HTTP/1.1 409"))
+        assertTrue(send("POST /join?p=1&name=", headers(BEN)).startsWith("HTTP/1.1 200"))
+        assertTrue(send("POST /join?p=9&name=Ben", headers(BEN)).startsWith("HTTP/1.1 200"))
+        assertTrue(send("POST /join?p=1&name=%zz", headers(BEN)).startsWith("HTTP/1.1 400"))
+        assertEquals(listOf(2 to "Ji\u0159\u00ed & Eva"), names)
     }
 
     @Test

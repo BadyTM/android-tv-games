@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLDecoder
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -23,12 +24,14 @@ enum class PhoneAction { OK, LEFT, RIGHT }
  *
  * @param page the HTML page
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
+ * @param onName somebody typed a name for the player they picked. Called on a server thread.
  * @param onAction a button press of a phone that is on turn, with the [gameVersion] it was showing.
  * Called on a server thread.
  */
 class PhoneServer(
     private val page: ByteArray,
     private val roster: PhoneRoster,
+    private val onName: (player: Int, name: String) -> Unit,
     private val onAction: (action: PhoneAction, version: Int) -> Unit,
 ) {
     private val lock = Object()
@@ -151,10 +154,15 @@ class PhoneServer(
         else -> Response("405 Method Not Allowed")
     }
 
-    private fun join(id: String, request: HttpRequest): Response = synchronized(lock) {
+    private fun join(id: String, request: HttpRequest): Response {
         val player = request.number("p") ?: return Response("400 Bad Request")
-        if (!roster.join(id, player)) return Response("409 Conflict")
-        notifyPhones()
+        val name = request.text("name") ?: return Response("400 Bad Request")
+        synchronized(lock) {
+            if (!roster.join(id, player)) return Response("409 Conflict")
+            notifyPhones()
+        }
+        // Without a name the player keeps the one from the last game.
+        if (name.isNotBlank() && player in PhoneRoster.PLAYERS) onName(player, name)
         return Response("200 OK")
     }
 
@@ -219,6 +227,13 @@ internal class HttpRequest(
     val phoneId: String? = headers["x-ludo"]?.takeIf { it.matches(PHONE_ID) }
 
     fun number(name: String): Int? = query[name]?.toIntOrNull()
+
+    /** Empty when it is missing, null when it is not encoded well. */
+    fun text(name: String): String? = try {
+        URLDecoder.decode(query[name].orEmpty(), "UTF-8")
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 
     companion object {
         private const val MAX_HEAD = 8192

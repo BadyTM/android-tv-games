@@ -2,7 +2,7 @@ package en.ludo.rules
 
 /** Turns a game into a short text and back, so it can be stored between runs. */
 object SavedGame {
-    private const val VERSION = "4"
+    private const val VERSION = "5"
 
     fun encode(state: GameState): String = listOf(
         VERSION,
@@ -41,7 +41,6 @@ object SavedGame {
             Seat.entries.all { state.playerOf(it) != null || state.piecesOf(it).all { piece -> piece == YARD } } &&
             (state.lastRoll ?: 1) in 1..DIE_MAX &&
             state.failedRolls in 0 until MAX_TRIES &&
-            !state.isFinished(state.current) &&
             state.winner == null &&
             (!state.awaitingMove || GameRules { 1 }.legalMoves(state).isNotEmpty())
     }

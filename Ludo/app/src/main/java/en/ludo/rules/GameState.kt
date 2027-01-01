@@ -25,7 +25,7 @@ const val LAST_HOME = FIRST_HOME + PIECES_PER_SEAT - 1
  * @property lastRoll the last rolled value, kept after the turn passes so it can be shown
  * @property awaitingMove true when [lastRoll] must be used for a move, false when it is time to roll
  * @property failedRolls rolls already spent in this turn trying to get a 6
- * @property playerCount two players have two seats each, more players have one
+ * @property playerCount every player has one seat, see [playerOf]
  */
 data class GameState(
     val pieces: List<List<Int>> = List(SEAT_COUNT) { List(PIECES_PER_SEAT) { YARD } },
@@ -36,9 +36,7 @@ data class GameState(
     val playerCount: Int = 2,
 ) {
     val winner: Player?
-        get() = Player.entries.take(playerCount).firstOrNull { player ->
-            Seat.entries.all { playerOf(it) != player || isFinished(it) }
-        }
+        get() = Seat.entries.firstOrNull(::isFinished)?.let(::playerOf)
 
     /** The player who owns [seat], or null when the seat does not play. */
     fun playerOf(seat: Seat): Player? = playerOf(seat, playerCount)
@@ -50,11 +48,13 @@ data class GameState(
     fun hasPieceOnTrack(seat: Seat): Boolean = piecesOf(seat).any(::isOnTrack)
 }
 
-fun playerOf(seat: Seat, playerCount: Int): Player? = when {
-    playerCount == 2 -> Player.entries[seat.ordinal % 2]
-    seat.ordinal < playerCount -> Player.entries[seat.ordinal]
-    else -> null
+/** Two players sit opposite each other, more players fill the seats in order. */
+fun playerOf(seat: Seat, playerCount: Int): Player? {
+    val seats = if (playerCount == 2) OPPOSITE_SEATS else Seat.entries
+    return Player.entries.getOrNull(seats.indexOf(seat))?.takeIf { it.ordinal < playerCount }
 }
+
+private val OPPOSITE_SEATS = listOf(Seat.A, Seat.C)
 
 fun isOnTrack(position: Int): Boolean = position in 0 until TRACK_SIZE
 

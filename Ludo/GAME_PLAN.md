@@ -10,8 +10,8 @@ Defaults to start with. Change them here first, then in code and tests.
 **Setup**
 - Track of 40 fields and four seats around it. Every seat has a color, 4 pieces
   and 4 home fields.
-- 2 players: two opposite seats each. 3 or 4 players: one seat each. With 3
-  players the last seat is empty and its fields are grey.
+- Every player has one seat. 2 players sit opposite each other, 3 players leave
+  the last seat empty. Fields of empty seats are grey.
 - Players choose their colors before the game: red, orange, yellow, green, teal,
   blue, purple, pink, black. A color can be used only once.
 - Player 1 starts, then clockwise around the board, so players always alternate.
@@ -28,13 +28,12 @@ Defaults to start with. Change them here first, then in code and tests.
 
 **Landing**
 - Landing on an opponent's piece sends it back to its yard.
-- A field with your own piece, of any of your colors, is blocked.
+- A field with your own piece is blocked.
 - Passing over pieces is allowed, on the track and at home.
 - Home needs an exact count. Moves beyond the last home field are illegal.
 
 **End**
-- A color with all 4 pieces home is skipped.
-- The player who gets all their colors home first wins and the game ends.
+- The player who gets all 4 pieces home first wins and the game ends.
 
 ## Controls
 - OK: roll the die, confirm the selected piece.

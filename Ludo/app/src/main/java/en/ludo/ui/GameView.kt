@@ -18,7 +18,6 @@ import en.ludo.rules.GameState
 import en.ludo.rules.Move
 import en.ludo.rules.PIECES_PER_SEAT
 import en.ludo.rules.PLAYER_COUNTS
-import en.ludo.rules.Player
 import en.ludo.rules.Seat
 import en.ludo.rules.YARD
 import en.ludo.rules.playerOf
@@ -239,18 +238,13 @@ class GameView(
         } else {
             drawMove(canvas, moved)
         }
-        val rightPanel = width - margin - panelWidth
-        if (state.playerCount == 2) {
-            drawPanel(canvas, state, Player.ONE, margin)
-            drawPanel(canvas, state, Player.TWO, rightPanel)
-        } else {
-            // Every card is next to its seat's corner of the board. A seat without a player has none.
-            val middle = boardTop + boardSize / 2
-            drawCard(canvas, state, Seat.A, margin, middle)
-            drawCard(canvas, state, Seat.B, margin, boardTop)
-            drawCard(canvas, state, Seat.C, rightPanel, boardTop)
-            drawCard(canvas, state, Seat.D, rightPanel, middle)
-        }
+        // Every card is next to its seat's corner of the board. A seat without a player has none.
+        val right = width - margin - panelWidth
+        val middle = boardTop + boardSize / 2
+        drawCard(canvas, state, Seat.A, margin, middle)
+        drawCard(canvas, state, Seat.B, margin, boardTop)
+        drawCard(canvas, state, Seat.C, right, boardTop)
+        drawCard(canvas, state, Seat.D, right, middle)
         if (event == null && session.isMenuOpen) drawMenu(canvas)
     }
 
@@ -356,27 +350,7 @@ class GameView(
         canvas.restore()
     }
 
-    /** Side panel of a player with two seats, over the whole height of the board. */
-    private fun drawPanel(canvas: Canvas, state: GameState, player: Player, left: Float) {
-        val isActive = state.playerOf(state.current) == player
-        val center = left + panelWidth / 2
-        if (isActive) drawActiveBackground(canvas, left, boardTop, boardTop + boardSize)
-        canvas.drawText(playerNames[player.ordinal], center, boardTop + cellSize * 1.1f, titlePaint)
-
-        var top = boardTop + cellSize * 1.7f
-        for (index in SEATS.indices) {
-            if (state.playerOf(SEATS[index]) != player) continue
-            drawColorRow(canvas, state, SEATS[index], paletteNames[session.gameColors[index].ordinal], left, top)
-            if (SEATS[index] == state.current) drawRowFrame(canvas, left, top)
-            top += cellSize * 1.7f
-        }
-        if (!isActive) return
-
-        drawCurrentDie(canvas, state, center, boardTop + cellSize * 6.9f)
-        drawPrompt(canvas, center, boardTop + cellSize * 9.2f)
-    }
-
-    /** Side card of a player with one seat, half as high as the panel. */
+    /** Side card of the player on [seat], half as high as the board. */
     private fun drawCard(canvas: Canvas, state: GameState, seat: Seat, left: Float, top: Float) {
         val player = state.playerOf(seat) ?: return
         val center = left + panelWidth / 2
@@ -415,15 +389,6 @@ class GameView(
         val prompt = session.prompt.ordinal
         canvas.drawText(promptTexts[prompt], x, y, titlePaint)
         canvas.drawText(hintTexts[prompt], x, y + cellSize * 0.8f, textPaint)
-    }
-
-    /** Marks which of the player's two seats is on turn. */
-    private fun drawRowFrame(canvas: Canvas, left: Float, top: Float) {
-        val inset = cellSize * 0.25f
-        val corner = cellSize * 0.25f
-        canvas.drawRoundRect(
-            left + inset, top, left + panelWidth - inset, top + cellSize * 1.5f, corner, corner, lightLinePaint,
-        )
     }
 
     /** Pawn, label and pieces already home. */

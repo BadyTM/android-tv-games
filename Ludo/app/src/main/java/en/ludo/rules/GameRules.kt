@@ -18,9 +18,7 @@ class GameRules(private val dice: Dice) {
         if (legalMoves(rolled).isNotEmpty()) return rolled
 
         val failedRolls = state.failedRolls + 1
-        val mayTryAgain = value != DIE_MAX &&
-            !state.hasPieceOnTrack(state.current) &&
-            failedRolls < MAX_TRIES
+        val mayTryAgain = !state.hasPieceOnTrack(state.current) && failedRolls < MAX_TRIES
         return if (mayTryAgain) {
             rolled.copy(awaitingMove = false, failedRolls = failedRolls)
         } else {
@@ -33,9 +31,10 @@ class GameRules(private val dice: Dice) {
         val roll = state.lastRoll
         if (!state.awaitingMove || roll == null || state.winner != null) return emptyList()
 
-        return state.piecesOf(state.current).mapIndexedNotNull { piece, from ->
+        val positions = state.piecesOf(state.current)
+        return positions.mapIndexedNotNull { piece, from ->
             targetOf(from, roll)
-                ?.takeUnless { isBlocked(state, it) }
+                ?.takeUnless { it in positions } // Own pieces block the field.
                 ?.let { Move(piece, from, it) }
         }
     }
@@ -59,7 +58,7 @@ class GameRules(private val dice: Dice) {
         val moved = state.copy(pieces = pieces, awaitingMove = false, failedRolls = 0)
         return when {
             moved.winner != null -> moved
-            state.lastRoll == DIE_MAX && !moved.isFinished(seat) -> moved
+            state.lastRoll == DIE_MAX -> moved
             else -> passTurn(moved)
         }
     }
@@ -70,21 +69,9 @@ class GameRules(private val dice: Dice) {
         else -> null
     }
 
-    /** True when a piece of the current player, in any of their seats, stands on the target. */
-    private fun isBlocked(state: GameState, target: Int): Boolean {
-        val seat = state.current
-        if (!isOnTrack(target)) return target in state.piecesOf(seat)
-
-        val field = trackField(seat, target)
-        return Seat.entries.any { other ->
-            state.playerOf(other) == state.playerOf(seat) &&
-                state.piecesOf(other).any { isOnTrack(it) && trackField(other, it) == field }
-        }
-    }
-
     private fun passTurn(state: GameState): GameState {
         var next = state.current.next
-        while (state.playerOf(next) == null || state.isFinished(next)) next = next.next
+        while (state.playerOf(next) == null) next = next.next
         return state.copy(current = next, awaitingMove = false, failedRolls = 0)
     }
 }

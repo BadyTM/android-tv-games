@@ -2,9 +2,10 @@ package en.ludo.ui
 
 import en.ludo.rules.GameRules
 import en.ludo.rules.GameState
-import en.ludo.rules.Seat.B
-import en.ludo.rules.Seat.A
 import en.ludo.rules.RandomDice
+import en.ludo.rules.Seat.A
+import en.ludo.rules.Seat.C
+import en.ludo.rules.YARD
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,7 +56,7 @@ class GameSessionTest {
         session.ok()
         assertEquals(Prompt.ROLL, session.prompt)
         assertEquals("The next player sees the previous roll", 3, session.shownRoll)
-        assertEquals(B, session.state.current)
+        assertEquals(C, session.state.current)
     }
 
     @Test
@@ -152,7 +153,7 @@ class GameSessionTest {
         session.left()
         session.left()
         assertEquals(4, session.playerCount)
-        session.pressOk(5) // Confirms the number and four seats.
+        session.pressOk(5) // Confirms the number and four colors.
         assertEquals(MenuItem.PLAY, session.menuItems[session.selectedMenuIndex])
         session.ok()
         assertNull(session.menu)
@@ -187,11 +188,11 @@ class GameSessionTest {
     }
 
     @Test
-    fun `setup offers a color for every seat, grouped by player`() {
+    fun `setup offers a color for every player`() {
         val session = GameSession(GameRules { 1 }, onQuit = {})
         session.choose(MenuItem.NEW_GAME)
         fun seats() = session.menuItems.mapNotNull { it.seat?.name }.joinToString("")
-        assertEquals("ACBD", seats())
+        assertEquals("AC", seats())
         session.right()
         assertEquals("ABC", seats())
         session.right()
@@ -244,26 +245,29 @@ class GameSessionTest {
     }
 
     @Test
-    fun `OK reports rolls, moves and captures`() {
-        // A walks to field 11, where b stands after leaving the yard and one step.
-        val session = session(6, 5, 6, 1, 1, 1, 1, 1, 1, 1, 6)
+    fun `OK reports rolls and moves`() {
+        val session = session(6, 1, 1, 1, 1)
         assertEquals(GameEvent.Rolled(6, isUsable = true), session.ok())
         val left = session.ok() as GameEvent.Moved
         assertEquals(1, left.stepCount)
         assertNull(left.captured)
+        session.pressOk(2) // A moves to 1.
 
-        session.pressOk(2) // A moves to 5.
-        session.pressOk(4) // B leaves the yard and moves to field 11.
-        repeat(2) { // C and d fail three times.
-            repeat(2) { session.ok() }
-            assertEquals(GameEvent.Rolled(1, isUsable = false), session.ok())
-            assertNull(session.ok())
-        }
-        assertEquals(A, session.state.current)
-        session.ok()
-        while (session.selectedMove?.from != 5) session.right()
+        session.pressOk(2) // C fails three times.
+        assertEquals(GameEvent.Rolled(1, isUsable = false), session.ok())
+        assertNull(session.ok())
+    }
+
+    @Test
+    fun `OK reports captures`() {
+        // C at 32 stands on field 12.
+        val yard = List(4) { YARD }
+        val saved = GameState(listOf(listOf(9, YARD, YARD, YARD), yard, listOf(32, YARD, YARD, YARD), yard))
+        val session = GameSession(GameRules { 3 }, savedGame = saved, onQuit = {})
+        session.pressOk(2) // Continue and roll.
         val capture = session.ok() as GameEvent.Moved
-        assertEquals(CapturedPiece(B, 0, 1), capture.captured)
+        assertEquals(CapturedPiece(C, 0, 32), capture.captured)
+        assertEquals(3, capture.stepCount)
         assertFalse(capture.isWin)
     }
 
@@ -286,7 +290,7 @@ class GameSessionTest {
         val session = session(1, 2, 3)
         session.pressOk(3)
         assertEquals(A, session.state.current)
-        assertEquals(B, session.gameToSave?.current)
+        assertEquals(C, session.gameToSave?.current)
     }
 
     @Test

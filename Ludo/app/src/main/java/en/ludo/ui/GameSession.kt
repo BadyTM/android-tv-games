@@ -212,10 +212,9 @@ class GameSession(
         }
     }
 
-    /** One item for every playing seat, grouped by player. */
+    /** One item for every player. */
     private fun colorItems(): List<MenuItem> = MenuItem.entries
         .filter { it.seat != null && playerOf(it.seat, playerCount) != null }
-        .sortedBy { playerOf(it.seat!!, playerCount) }
 
     /** Goes to the next color that no playing seat has. */
     private fun changeColor(seat: Seat, step: Int) {

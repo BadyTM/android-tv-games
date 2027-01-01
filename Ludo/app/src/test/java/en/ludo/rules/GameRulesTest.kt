@@ -1,21 +1,19 @@
 package en.ludo.rules
 
-import en.ludo.rules.Seat.B
-import en.ludo.rules.Seat.D
 import en.ludo.rules.Seat.A
+import en.ludo.rules.Seat.B
 import en.ludo.rules.Seat.C
+import en.ludo.rules.Seat.D
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameRulesTest {
     private val yard = listOf(YARD, YARD, YARD, YARD)
-    private val finished = listOf(40, 41, 42, 43)
 
     private fun state(
         a: List<Int> = yard,
@@ -23,7 +21,7 @@ class GameRulesTest {
         c: List<Int> = yard,
         d: List<Int> = yard,
         current: Seat = A,
-        players: Int = 2,
+        players: Int = 4,
     ) = GameState(listOf(a, b, c, d), current, playerCount = players)
 
     private fun GameState.roll(value: Int) = GameRules { value }.roll(this)
@@ -38,15 +36,15 @@ class GameRulesTest {
     @Test
     fun `new game has all pieces in the yard and a starts`() {
         val game = GameState()
-        assertEquals(state(), game)
+        assertEquals(state(players = 2), game)
         assertNull(game.winner)
         assertFalse(game.awaitingMove)
     }
 
     @Test
-    fun `seats are split by the number of players`() {
+    fun `every player has one seat and two players sit opposite`() {
         fun owners(players: Int) = Seat.entries.map { state(players = players).playerOf(it) }
-        assertEquals(listOf(Player.ONE, Player.TWO, Player.ONE, Player.TWO), owners(2))
+        assertEquals(listOf(Player.ONE, null, Player.TWO, null), owners(2))
         assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, null), owners(3))
         assertEquals(listOf(Player.ONE, Player.TWO, Player.THREE, Player.FOUR), owners(4))
     }
@@ -65,8 +63,12 @@ class GameRulesTest {
     }
 
     @Test
-    fun `d is skipped with three players`() {
+    fun `empty seats are skipped`() {
         val onTrack = listOf(5, YARD, YARD, YARD)
+        val two = state(a = onTrack, c = onTrack, players = 2).roll(1).move(0)
+        assertEquals(C, two.current)
+        assertEquals(A, two.roll(1).move(0).current)
+
         val game = state(onTrack, onTrack, onTrack, current = C, players = 3).roll(1).move(0)
         assertEquals(A, game.current)
     }
@@ -116,8 +118,7 @@ class GameRulesTest {
 
     @Test
     fun `unusable six passes the turn`() {
-        // C piece blocks a's start field.
-        val game = state(c = listOf(20, YARD, YARD, YARD)).roll(6)
+        val game = state(a = listOf(39, 41, 42, 43)).roll(6)
         assertEquals(B, game.current)
     }
 
@@ -182,23 +183,16 @@ class GameRulesTest {
     }
 
     @Test
-    fun `piece of the same seat blocks the field`() {
+    fun `own piece blocks the field`() {
         val game = state(a = listOf(5, 8, YARD, YARD)).roll(3)
         assertEquals(listOf(11), game.targets())
     }
 
     @Test
-    fun `piece of the player's other seat blocks the field`() {
-        // C at 30 stands on field 10.
-        val game = state(a = listOf(7, 20, YARD, YARD), c = listOf(30, YARD, YARD, YARD)).roll(3)
-        assertEquals(listOf(23), game.targets())
-    }
-
-    @Test
-    fun `a and c are opponents with more than two players`() {
+    fun `opposite seats are opponents with any number of players`() {
         // C at 30 stands on field 10.
         val c = listOf(30, YARD, YARD, YARD)
-        for (players in 3..4) {
+        for (players in PLAYER_COUNTS) {
             val game = state(a = listOf(7, YARD, YARD, YARD), c = c, players = players).roll(3).move(0)
             assertEquals(yard, game.piecesOf(C))
         }
@@ -248,33 +242,13 @@ class GameRulesTest {
     // End
 
     @Test
-    fun `finished seat is skipped`() {
-        val game = state(a = listOf(5, YARD, YARD, YARD), b = finished).roll(1).move(0)
-        assertEquals(C, game.current)
-    }
-
-    @Test
-    fun `finishing a seat with a six passes the turn`() {
-        val game = state(a = listOf(37, 40, 41, 42)).roll(6).move(0)
-        assertTrue(game.isFinished(A))
-        assertNull(game.winner)
-        assertEquals(B, game.current)
-    }
-
-    @Test
-    fun `player with both seats home wins and the game ends`() {
-        val game = state(a = listOf(39, 41, 42, 43), c = finished).roll(1).move(0)
-        assertEquals(Player.ONE, game.winner)
-        assertThrows(IllegalStateException::class.java) { game.roll(1) }
-    }
-
-    @Test
-    fun `one seat is enough to win with more than two players`() {
-        for (players in 3..4) {
-            val c = listOf(39, 41, 42, 43)
-            val game = state(c = c, current = C, players = players).roll(1).move(0)
-            assertEquals(Player.THREE, game.winner)
+    fun `first player with all pieces home wins, even with a six`() {
+        val winners = PLAYER_COUNTS.map { players ->
+            val game = state(c = listOf(37, 40, 41, 42), current = C, players = players).roll(6).move(0)
+            assertThrows(IllegalStateException::class.java) { game.roll(1) }
+            game.winner
         }
+        assertEquals(listOf(Player.TWO, Player.THREE, Player.THREE), winners)
     }
 
     @Test

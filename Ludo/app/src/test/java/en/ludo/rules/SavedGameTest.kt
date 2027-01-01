@@ -24,12 +24,12 @@ class SavedGameTest {
 
     @Test
     fun `damaged text is ignored`() {
-        val valid = "4;A;4;true;0;2;5,-1,-1,-1,$yards"
+        val valid = "5;A;4;true;0;2;5,-1,-1,-1,$yards"
         assertEquals(valid, SavedGame.encode(SavedGame.decode(valid)!!))
         listOf(
             "",
             "nonsense",
-            valid.replaceFirst("4;", "3;"),
+            valid.replaceFirst("5;", "4;"),
             valid.replace("A", "PINK"),
             valid.replace(";4;", ";7;"),
             valid.replace(";4;", ";x;"),
@@ -37,11 +37,12 @@ class SavedGameTest {
             valid.replace(";5,", ";44,"),
             valid.replace(";5,", ";"),
             valid.replace(";5,", ";-1,"), // Waits for a move, but there is none.
-            "4;A;0;false;3;2;5,-1,-1,-1,$yards",
-            "4;A;0;false;0;2;40,41,42,43,$yards",
+            "5;A;0;false;3;2;5,-1,-1,-1,$yards",
+            "5;A;0;false;0;2;40,41,42,43,$yards",
             valid.replace(";0;2;", ";0;5;"),
-            "4;D;0;false;0;3;5,-1,-1,-1,$yards", // D does not play in three.
-            "4;A;0;false;0;3;5,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,7,-1,-1,-1",
+            "5;B;0;false;0;2;5,-1,-1,-1,$yards", // B does not play in two.
+            "5;D;0;false;0;3;5,-1,-1,-1,$yards", // D does not play in three.
+            "5;A;0;false;0;3;5,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,7,-1,-1,-1",
         ).forEach { assertNull(it, SavedGame.decode(it)) }
     }
 }

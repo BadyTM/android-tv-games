@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import en.hiddenbadge.R
@@ -15,7 +16,10 @@ import en.hiddenbadge.rules.CardKind
 import en.hiddenbadge.rules.PublicPlayer
 import en.hiddenbadge.rules.PublicView
 import en.hiddenbadge.rules.Role
+import en.hiddenbadge.rules.face
+import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.sin
 
 /**
  * Draws the menus and the table, and passes remote control buttons to [session].
@@ -26,7 +30,8 @@ import kotlin.math.floor
 class GameView(
     context: Context,
     private val session: GameSession,
-    private val onChange: () -> Unit,
+    private val sounds: SoundPlayer,
+    private val onChange: (isShown: Boolean) -> Unit,
 ) : View(context) {
 
     /** One seat before the game. */
@@ -70,6 +75,18 @@ class GameView(
         val discardTop: CardKind? = null,
     )
 
+    /** A flying card. The text is its suit and value, or empty. Without a kind only its back is seen. */
+    private class FlyingCard(val kind: CardKind?, val face: String)
+
+    /** One thing that happened, ready to be drawn. */
+    private class Scene(val screen: Screen, val look: MomentLook, val cards: List<FlyingCard>)
+
+    private val animation = GameAnimation<Scene>({ it.look.time }) { playSound(it.look.sound) }
+    private val animate = Runnable { goOn() }
+
+    /** The table as it was shown last, to know what is new. */
+    private var shownTable: PublicView? = null
+
     private var screen = Screen("")
     private val allowScreensaver = Runnable { keepScreenOn = false }
     private val hideNotice = Runnable {
@@ -94,7 +111,10 @@ class GameView(
     private val textPaint = textPaint(context.getColor(R.color.text_dim), bold = false)
     private val darkTextPaint = textPaint(context.getColor(R.color.ink), bold = true)
     private val chipPaint = textPaint(context.getColor(R.color.ink), bold = true)
+    private val facePaint = textPaint(context.getColor(R.color.ink), bold = true)
     private val hintPaint = textPaint(context.getColor(R.color.waiting), bold = false)
+
+    private val hurtPaint = strokePaint(context.getColor(R.color.life))
 
     private val darkIcons = CardKind.entries.associateWith { icon(it.look.icon, R.color.ink) }
     private val starIcon = icon(R.drawable.icon_star, R.color.highlight)
@@ -130,11 +150,22 @@ class GameView(
     // Input
 
     fun back() {
-        session.back()
+        // Nobody should miss who has won.
+        val isOnlySkipping = animation.isRunning && session.publicView?.winner != null
+        animation.skip()
+        if (!isOnlySkipping) session.back()
         pressed()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (animation.isRunning && keyCode in SKIP_KEYS) {
+            if (event.repeatCount == 0) {
+                animation.skip()
+                pressed()
+            }
+            return true
+        }
+        val wasSoundOn = session.isSoundOn
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
                 // A held button must not confirm the next question too.
@@ -145,6 +176,7 @@ class GameView(
             KeyEvent.KEYCODE_DPAD_DOWN -> session.menuDown()
             else -> return super.onKeyDown(keyCode, event)
         }
+        if (session.isSoundOn && !wasSoundOn) playSound(Sound.HEAL)
         pressed()
         return true
     }
@@ -156,15 +188,55 @@ class GameView(
 
     /** Must be called after every change of the session or the phones. */
     fun refresh() {
-        val newScreen = readScreen()
+        val moments = session.takeMoments()
+        if (session.isMenuOpen) animation.skip() else animation.add(moments.map(::readScene), SystemClock.uptimeMillis())
+        showNow()
+    }
+
+    /** Draws what is to be seen now and plans when to look again. */
+    private fun showNow() {
+        val newScreen = animation.current?.screen ?: readScreen()
         if (newScreen != screen) {
             screen = newScreen
             holdScreensaver()
-            invalidate()
         }
+        invalidate()
+        removeCallbacks(animate)
+        if (animation.isRunning) goOnLater() else tellWhatIsNew()
         removeCallbacks(hideNotice)
         if (session.movedSeat != null) postDelayed(hideNotice, NOTICE_TIME)
-        onChange()
+        onChange(!animation.isRunning)
+    }
+
+    private fun goOn() {
+        if (animation.update(SystemClock.uptimeMillis())) {
+            showNow()
+        } else {
+            invalidate()
+            goOnLater()
+        }
+    }
+
+    /** Redraws all the time only while something moves. */
+    private fun goOnLater() {
+        val now = SystemClock.uptimeMillis()
+        if (animation.movement(now) < 1f) postOnAnimation(animate) else postDelayed(animate, animation.timeLeft(now))
+    }
+
+    private fun tellWhatIsNew() {
+        if (session.isMenuOpen) return
+        val table = session.publicView ?: return
+        val old = shownTable
+        shownTable = table
+        if (table.winner != null && old?.winner == null) {
+            playSound(Sound.WIN)
+        } else if (table.winner == null && table.current != old?.current) {
+            playSound(Sound.TURN)
+        }
+    }
+
+    private fun playSound(sound: Sound) {
+        if (session.isSoundOn) sounds.play(sound)
     }
 
     /**
@@ -220,9 +292,17 @@ class GameView(
                 ),
                 menuItems = items,
                 selected = session.selectedMenuIndex,
+                isSetting = session.menuItems[session.selectedMenuIndex] == MenuItem.Sound,
             )
             null -> readTable(checkNotNull(table), session.movedSeat?.let { text(R.string.moved_note, nameOf(it)) } ?: note)
         }
+    }
+
+    private fun readScene(moment: Moment): Scene {
+        val look = moment.event.look
+        val table = moment.table.copy(waitingFor = emptyList(), market = emptyList())
+        val scene = readTable(table, note = "").copy(title = tableText.event(moment.event).orEmpty(), hint = "", log = emptyList())
+        return Scene(scene, look, look.cards.map { FlyingCard(it?.kind, if (look.isFlip) it?.face.orEmpty() else "") })
     }
 
     private fun readTable(table: PublicView, note: String) = Screen(
@@ -282,6 +362,7 @@ class GameView(
         MenuItem.Continue -> text(R.string.menu_continue)
         MenuItem.NewGame -> text(R.string.menu_new_game)
         MenuItem.Players -> text(R.string.menu_players, session.playerCount)
+        MenuItem.Sound -> text(if (session.isSoundOn) R.string.menu_sound_on else R.string.menu_sound_off)
         MenuItem.MainMenu -> text(R.string.menu_main)
         MenuItem.Quit -> text(R.string.menu_quit)
         MenuItem.Back -> text(R.string.menu_back)
@@ -305,7 +386,9 @@ class GameView(
         darkTextPaint.textSize = 36 * unit
         chipPaint.textSize = 31 * unit
         hintPaint.textSize = 34 * unit
+        facePaint.textSize = 44 * unit
         lostLifePaint.strokeWidth = 3 * unit
+        hurtPaint.strokeWidth = 8 * unit
         turnPaint.strokeWidth = 6 * unit
         waitingPaint.strokeWidth = 6 * unit
         // Dashed, so that it does not differ from the turn by color alone.
@@ -370,30 +453,104 @@ class GameView(
 
     /** Clockwise: the first players in the top row, the others in the bottom one from right to left. */
     private fun drawTable(canvas: Canvas) {
-        val count = screen.boxes.size
-        val inTopRow = count / 2
-        val boxHeight = 325 * unit
-        val bottomRow = height - marginY - boxHeight
-        for (index in 0 until inTopRow) drawPlayer(canvas, screen.boxes[index], index, inTopRow, marginY, boxHeight)
-        for (index in inTopRow until count) {
-            drawPlayer(canvas, screen.boxes[index], count - 1 - index, count - inTopRow, bottomRow, boxHeight)
+        val scene = animation.current
+        val movement = animation.movement(SystemClock.uptimeMillis())
+        for (index in screen.boxes.indices) {
+            val isHurt = index == scene?.look?.hurt
+            if (!isHurt) {
+                drawPlayer(canvas, index, isHurt = false)
+                continue
+            }
+            canvas.save()
+            canvas.translate(sin(movement * SHAKES) * (1 - movement) * 16 * unit, 0f)
+            drawPlayer(canvas, index, isHurt = true)
+            canvas.restore()
         }
-
         drawDeck(canvas)
         drawMiddle(canvas)
+        if (scene != null) drawFlyingCards(canvas, scene, movement)
+    }
+
+    private fun isInTopRow(index: Int) = index < screen.boxes.size / 2
+
+    private fun columnsOf(index: Int): Int {
+        val inTopRow = screen.boxes.size / 2
+        return if (isInTopRow(index)) inTopRow else screen.boxes.size - inTopRow
+    }
+
+    private fun boxWidth(index: Int): Float {
+        val columns = columnsOf(index)
+        return (width - 2 * marginX - (columns - 1) * BOX_GAP * unit) / columns
+    }
+
+    private fun boxLeft(index: Int): Float {
+        val column = if (isInTopRow(index)) index else screen.boxes.size - 1 - index
+        return marginX + column * (boxWidth(index) + BOX_GAP * unit)
+    }
+
+    private fun boxTop(index: Int): Float = if (isInTopRow(index)) marginY else height - marginY - BOX_HEIGHT * unit
+
+    private fun centerX(place: Place): Float = when (place) {
+        Place.Middle -> width / 2f
+        Place.Deck -> marginX + PILE_WIDTH * unit / 2
+        Place.Discard -> width - marginX - PILE_WIDTH * unit / 2
+        is Place.Player -> boxLeft(place.index) + boxWidth(place.index) / 2
+    }
+
+    private fun centerY(place: Place): Float = when (place) {
+        // Under the sentence.
+        Place.Middle -> height / 2f + 34 * unit
+        Place.Deck, Place.Discard -> height / 2f
+        is Place.Player -> boxTop(place.index) + BOX_HEIGHT * unit / 2
+    }
+
+    /** They stay in the middle to be seen, but disappear when they get to somebody. */
+    private fun drawFlyingCards(canvas: Canvas, scene: Scene, movement: Float) {
+        val look = scene.look
+        if (movement == 1f && look.to != Place.Middle) return
+        val fromX = centerX(look.from)
+        val fromY = centerY(look.from)
+        val x = fromX + (centerX(look.to) - fromX) * movement
+        val y = fromY + (centerY(look.to) - fromY) * movement
+        val step = (PILE_WIDTH + 16) * unit
+        var left = x - step * (scene.cards.size - 1) / 2
+        for (index in scene.cards.indices) {
+            drawFlyingCard(canvas, scene.cards[index], left, y)
+            left += step
+        }
+    }
+
+    private fun drawFlyingCard(canvas: Canvas, card: FlyingCard, x: Float, y: Float) {
+        val half = PILE_WIDTH * unit / 2
+        if (card.kind == null) return drawCardBack(canvas, x - half, y - 72 * unit)
+        val corner = 14 * unit
+        canvas.drawRoundRect(x - half, y - 72 * unit, x + half, y + 72 * unit, corner, corner, cardPaint)
+        if (card.face.isEmpty()) {
+            drawIcon(canvas, darkIcons.getValue(card.kind), x, y, 64 * unit)
+        } else {
+            canvas.drawText(card.face, x, y - 14 * unit, facePaint)
+            drawIcon(canvas, darkIcons.getValue(card.kind), x, y + 34 * unit, 44 * unit)
+        }
+    }
+
+    private fun drawCardBack(canvas: Canvas, left: Float, top: Float) {
+        val right = left + PILE_WIDTH * unit
+        val bottom = top + 144 * unit
+        val corner = 14 * unit
+        val edge = 7 * unit
+        canvas.drawRoundRect(left, top, right, bottom, corner, corner, cardPaint)
+        canvas.drawRoundRect(left + edge, top + edge, right - edge, bottom - edge, corner / 2, corner / 2, lifePaint)
     }
 
     /** The deck on the left and the discard pile with its top card on the right. */
     private fun drawDeck(canvas: Canvas) {
         val middle = height / 2f
-        val cardWidth = 105 * unit
+        val cardWidth = PILE_WIDTH * unit
         val top = middle - 72 * unit
         val bottom = middle + 72 * unit
         val corner = 14 * unit
         val right = width - marginX
-        canvas.drawRoundRect(marginX, top, marginX + cardWidth, bottom, corner, corner, cardPaint)
-        val edge = 7 * unit
-        canvas.drawRoundRect(marginX + edge, top + edge, marginX + cardWidth - edge, bottom - edge, corner / 2, corner / 2, lifePaint)
+        drawCardBack(canvas, marginX, top)
         drawLeft(canvas, deckLabel, marginX + cardWidth + 16 * unit, middle - 8 * unit, 110 * unit, textPaint)
         drawLeft(canvas, screen.deck, marginX + cardWidth + 16 * unit, middle + 34 * unit, 110 * unit, namePaint)
 
@@ -449,15 +606,17 @@ class GameView(
         }
     }
 
-    private fun drawPlayer(canvas: Canvas, box: Box, column: Int, columns: Int, top: Float, boxHeight: Float) {
-        val gap = 20 * unit
-        val boxWidth = (width - 2 * marginX - (columns - 1) * gap) / columns
-        val left = marginX + column * (boxWidth + gap)
-        val right = left + boxWidth
-        val bottom = top + boxHeight
+    private fun drawPlayer(canvas: Canvas, index: Int, isHurt: Boolean) {
+        val box = screen.boxes[index]
+        val left = boxLeft(index)
+        val right = left + boxWidth(index)
+        val top = boxTop(index)
+        val bottom = top + BOX_HEIGHT * unit
         val corner = 24 * unit
         canvas.drawRoundRect(left, top, right, bottom, corner, corner, if (box.isOnTurn) activePaint else panelPaint)
-        if (box.isWaitedFor) {
+        if (isHurt) {
+            canvas.drawRoundRect(left, top, right, bottom, corner, corner, hurtPaint)
+        } else if (box.isWaitedFor) {
             canvas.drawRoundRect(left, top, right, bottom, corner, corner, waitingPaint)
         } else if (box.isOnTurn) {
             canvas.drawRoundRect(left, top, right, bottom, corner, corner, turnPaint)
@@ -605,6 +764,19 @@ class GameView(
 
     private companion object {
         const val SCREEN_MARGIN = 0.05f
+
+        // In units.
+        const val BOX_HEIGHT = 325
+        const val BOX_GAP = 20
+        const val PILE_WIDTH = 105
+
+        /** Three times there and back. */
+        const val SHAKES = 6 * PI.toFloat()
+
+        val SKIP_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        )
 
         const val AWAKE_TIME_IN_GAME = 30 * 60_000L
 

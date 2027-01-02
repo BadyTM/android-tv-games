@@ -4,7 +4,8 @@ Western card game with secret roles for 4 to 7 players. The TV is the shared
 table, every player plays on their own phone. Shared TV and environment rules
 are in `../CLAUDE.md`. Rules of the game, privacy and phases are in `GAME_PLAN.md`.
 
-**State: phase 5 done. Whole games can be played, with all characters.** `SoundPlayer` below is the target.
+**State: phase 6 in progress. Whole games can be played, with all characters, sounds and animations.
+Own pictures, icon and banner are missing, and it was not tried on the stick.**
 
 ## Exceptions from the shared rules
 - The remote controls only the menu, settings, pause and moving a player to
@@ -37,12 +38,14 @@ Sources are in `app/src/main/java/en/hiddenbadge/`:
 - `rules/`: state, legal actions, applying actions, views. Pure Kotlin, no
   `android.*` imports. State is immutable, shuffling is injected.
 - `ui/`: `GameSession` (menus, answers of the phones, what happened), `GameView` (the table),
-  `TableText` (sentences), `CardLook` (names and icons), `CharacterLook`, `SoundPlayer`.
+  `TableText` (sentences), `CardLook` (names and icons), `CharacterLook`, `Moment` (how each event looks
+  and sounds), `GameAnimation` (shows them one by one, pure Kotlin), `SoundPlayer`.
+  The sounds in `res/raw/` were synthesized for this game, no third-party audio.
   The icons are in `res/drawable/icon_*.xml` and the same ones in the page.
 - `remote/`: `PhoneServer`, `PhoneRoster` (seats, locked during a game), `SavedSeats`, `QrCode`,
   `PhoneState` (what the phones show). Pure Kotlin.
   The page is `res/raw/phone.html`.
-- `GameStorage`: the unfinished game with seats and names of the phones, number of players.
+- `GameStorage`: the unfinished game with seats and names of the phones, number of players, sound.
 
 The UI and the page never decide rules. They offer the actions that `rules/`
 lists, and the server checks each one again.

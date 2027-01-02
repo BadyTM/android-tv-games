@@ -4,6 +4,7 @@ import en.hiddenbadge.remote.PhoneRoster
 import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.GameRules
 import en.hiddenbadge.rules.RandomChance
+import en.hiddenbadge.rules.Role
 import en.hiddenbadge.rules.SavedGame
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -124,11 +125,40 @@ class GameSessionTest {
     }
 
     @Test
+    fun `sound is switched in the pause menu by OK and by arrows`() {
+        everybodyReady()
+        session.back()
+        repeat(2) { session.menuDown() }
+        assertEquals(MenuItem.Sound, session.menuItems[session.selectedMenuIndex])
+        assertEquals(true, session.isSoundOn)
+        session.ok()
+        assertEquals(false, session.isSoundOn)
+        session.right()
+        assertEquals(true, session.isSoundOn)
+        session.left()
+        assertEquals(false, session.isSoundOn)
+        assertEquals(Menu.PAUSE, session.menu)
+    }
+
+    @Test
+    fun `what happened is taken once`() {
+        everybodyReady()
+        session.takeMoments()
+        playToTheEnd()
+        val moments = session.takeMoments()
+        assertEquals(session.log, moments.takeLast(3).map { it.event })
+        assertTrue(moments.none { it.event is GameEvent.Drew && it.event.cards != null })
+        assertTrue("Roles of the living are shown after the last one", moments.all { moment ->
+            moment.table.winner == null && moment.table.players.all { it.role == null || it.isOut || it.role == Role.MARSHAL }
+        })
+        assertEquals(emptyList<Moment>(), session.takeMoments())
+    }
+
+    @Test
     fun `a new request does not change what is selected`() {
         everybodyReady()
         session.back()
-        session.menuDown()
-        session.menuDown()
+        repeat(3) { session.menuDown() }
         assertEquals(MenuItem.MainMenu, session.menuItems[session.selectedMenuIndex])
         roster.requestMove("zora", 2)
         session.updatePhones()

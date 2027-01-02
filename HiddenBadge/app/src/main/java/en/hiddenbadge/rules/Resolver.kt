@@ -4,6 +4,9 @@ package en.hiddenbadge.rules
 internal class Resolver(private var state: GameState, private val chance: Chance) {
     private val events = mutableListOf<GameEvent>()
 
+    /** The state right after each of [events]. */
+    private val states = mutableListOf<GameState>()
+
     fun start(): Outcome {
         startTurn(state.current)
         return finish()
@@ -40,7 +43,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 } else if (card != null) {
                     state = state.copy(discard = state.discard - card)
                     change(player) { it.copy(hand = it.hand + card) }
-                    events += GameEvent.TookDiscard(player, card)
+                    tell(GameEvent.TookDiscard(player, card))
                     draw(player, 1)
                 } else {
                     draw(player, 2)
@@ -60,7 +63,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             is Question.DiscardExtra -> {
                 addSteps(question)
                 discardFromHand(player, card!!)
-                events += GameEvent.Discarded(player, listOf(card))
+                tell(GameEvent.Discarded(player, listOf(card)))
             }
             is Question.PickFlip -> settleFlip(player, question.reason, card)
             is Question.DodgeShot -> when (action) {
@@ -82,7 +85,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             is Question.TakeFromMarket -> {
                 state = state.copy(market = state.market - card!!)
                 change(player) { it.copy(hand = it.hand + card) }
-                events += GameEvent.TookFromMarket(player, card)
+                tell(GameEvent.TookFromMarket(player, card))
             }
             is Question.SaveLife ->
                 if (card == null) {
@@ -111,10 +114,10 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         }
         state.winner?.let {
             state = state.copy(agenda = emptyList())
-            events += GameEvent.GameWon(it)
+            tell(GameEvent.GameWon(it))
         }
         val number = state.changeNumber + 1
-        return Outcome(state.copy(questionNumber = number, changeNumber = number), events)
+        return Outcome(state.copy(questionNumber = number, changeNumber = number), events, states)
     }
 
     /** Only what everybody can see may decide this, never the cards in a hand. */
@@ -151,6 +154,11 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         }
     }
 
+    private fun tell(event: GameEvent) {
+        events += event
+        states += state
+    }
+
     // Turn
 
     private fun startTurn(player: Int) {
@@ -165,7 +173,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 Step.NextTurn,
             ),
         )
-        events += GameEvent.TurnStarted(player)
+        tell(GameEvent.TurnStarted(player))
     }
 
     private fun drawForTurn(player: Int) {
@@ -182,7 +190,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 val cards = takeFromDeck(2)
                 give(player, cards)
                 val second = cards.getOrNull(1) ?: return
-                events += GameEvent.Revealed(player, second)
+                tell(GameEvent.Revealed(player, second))
                 if (second.isRed) draw(player, 1)
             }
             Character.PENNY_LEDGER -> {
@@ -214,7 +222,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             val next = state.othersFrom(player).first()
             change(player) { it.copy(table = it.table - bomb) }
             change(next) { it.copy(table = it.table + bomb) }
-            events += GameEvent.BombPassed(player, next)
+            tell(GameEvent.BombPassed(player, next))
         } else {
             discardFromTable(player, bomb)
             hurt(player, BOMB_DAMAGE, by = null)
@@ -229,7 +237,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         discardFromTable(player, state.players[player].table.first { it.kind == CardKind.HANDCUFFS })
         if (!isFree) {
             state = state.copy(agenda = listOf(Step.NextTurn))
-            events += GameEvent.TurnLost(player)
+            tell(GameEvent.TurnLost(player))
         }
     }
 
@@ -238,12 +246,14 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun play(player: Int, action: Action.Play) {
         val card = action.card
         val target = action.target
-        events += GameEvent.Played(player, card, target)
         if (card.kind.isEquipment) {
-            equip(player, target ?: player, card)
+            change(player) { it.copy(hand = it.hand - card) }
+            tell(GameEvent.Played(player, card, target))
+            equip(target ?: player, card)
             return
         }
         discardFromHand(player, card)
+        tell(GameEvent.Played(player, card, target))
         when (card.kind) {
             CardKind.FIRE, CardKind.DODGE -> {
                 state = state.copy(firesPlayed = state.firesPlayed + 1)
@@ -263,12 +273,11 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         }
     }
 
-    private fun equip(player: Int, owner: Int, card: Card) {
-        change(player) { it.copy(hand = it.hand - card) }
+    private fun equip(owner: Int, card: Card) {
         val oldWeapon = state.players[owner].weapon.takeIf { card.kind.isWeapon }
         if (oldWeapon != null) {
             discardFromTable(owner, oldWeapon)
-            events += GameEvent.Discarded(owner, listOf(oldWeapon))
+            tell(GameEvent.Discarded(owner, listOf(oldWeapon)))
         }
         change(owner) { it.copy(table = it.table + card) }
     }
@@ -277,7 +286,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         val buyers = listOf(player) + state.othersFrom(player)
         val cards = takeFromDeck(buyers.size)
         state = state.copy(market = cards)
-        events += GameEvent.MarketOpened(cards)
+        tell(GameEvent.MarketOpened(cards))
         addSteps(buyers.map(Question::TakeFromMarket) + Step.CloseMarket)
     }
 
@@ -285,20 +294,20 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         val card = loot ?: randomFromHand(target)
         change(target) { it.copy(hand = it.hand - card, table = it.table - card) }
         change(player) { it.copy(hand = it.hand + card) }
-        events += GameEvent.Stolen(player, target, card, fromHand = loot == null)
+        tell(GameEvent.Stolen(player, target, card, fromHand = loot == null))
     }
 
     private fun sabotage(target: Int, loot: Card?) {
         val card = loot ?: randomFromHand(target)
         if (loot == null) discardFromHand(target, card) else discardFromTable(target, card)
-        events += GameEvent.Discarded(target, listOf(card))
+        tell(GameEvent.Discarded(target, listOf(card)))
     }
 
     private fun randomFromHand(player: Int): Card = state.players[player].hand.let { it[chance.pick(it.size)] }
 
     private fun answerWith(player: Int, card: Card) {
         discardFromHand(player, card)
-        events += GameEvent.Answered(player, card)
+        tell(GameEvent.Answered(player, card))
     }
 
     // Lives
@@ -306,12 +315,12 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun gainLife(player: Int) {
         if (state.players[player].run { lives >= maxLives }) return
         change(player) { it.copy(lives = it.lives + 1) }
-        events += GameEvent.LifeGained(player)
+        tell(GameEvent.LifeGained(player))
     }
 
     private fun hurt(player: Int, count: Int, by: Int?) {
         change(player) { it.copy(lives = it.lives - count) }
-        events += GameEvent.LivesLost(player, count)
+        tell(GameEvent.LivesLost(player, count))
         if (state.players[player].lives < 1) addSteps(Question.SaveLife(player, by, count)) else afterLostLives(player, count, by)
     }
 
@@ -331,14 +340,14 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun patch(player: Int, cards: Action.ChooseTwo) {
         discardFromHand(player, cards.first)
         discardFromHand(player, cards.second)
-        events += GameEvent.Patched(player, listOf(cards.first, cards.second))
+        tell(GameEvent.Patched(player, listOf(cards.first, cards.second)))
         gainLife(player)
     }
 
     private fun putOut(player: Int, by: Int?) {
         val role = state.players[player].role
         change(player) { it.copy(lives = 0, isOut = true) }
-        events += GameEvent.WentOut(player, role)
+        tell(GameEvent.WentOut(player, role))
         if (player == state.current) state = state.copy(deck = state.peeked + state.deck, peeked = emptyList())
         val heir = state.alive.find { state.players[it].character == Character.CROW_ABERNATHY }
         if (heir == null) discardEverything(player) else collectEverything(heir, player)
@@ -371,7 +380,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             if (state.deck.isEmpty()) {
                 if (state.discard.isEmpty()) break
                 state = state.copy(deck = chance.shuffle(state.discard), discard = emptyList())
-                events += GameEvent.DeckShuffled
+                tell(GameEvent.DeckShuffled)
             }
             add(state.deck.first())
             state = state.copy(deck = state.deck.drop(1))
@@ -383,7 +392,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     /** [cards] come from the deck. */
     private fun give(player: Int, cards: List<Card>) {
         change(player) { it.copy(hand = it.hand + cards) }
-        events += GameEvent.Drew(player, cards.size, cards)
+        tell(GameEvent.Drew(player, cards.size, cards))
     }
 
     /** Two-Coin Tobias flips two cards. He picks one of them when it matters, the others see that too. */
@@ -391,7 +400,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         val isDouble = state.players[player].character == Character.TWO_COIN_TOBIAS
         val cards = takeFromDeck(if (isDouble) 2 else 1)
         state = state.copy(discard = state.discard + cards)
-        if (cards.size == 2) events += GameEvent.TurnedUp(player, cards)
+        if (cards.size == 2) tell(GameEvent.TurnedUp(player, cards))
         if (cards.size == 2 && reason.isHelpedBy(cards[0]) != reason.isHelpedBy(cards[1])) {
             addSteps(Question.PickFlip(player, reason, cards[0], cards[1]))
         } else {
@@ -401,7 +410,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
 
     private fun settleFlip(player: Int, reason: CardKind, card: Card?) {
         val isGood = reason.isHelpedBy(card)
-        events += GameEvent.Flipped(player, reason, card, isGood)
+        tell(GameEvent.Flipped(player, reason, card, isGood))
         when (reason) {
             CardKind.BOMB -> settleBomb(player, isGood)
             CardKind.HANDCUFFS -> settleHandcuffs(player, isGood)
@@ -428,7 +437,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         if (cards.isEmpty()) return
         change(player) { it.copy(hand = emptyList(), table = emptyList()) }
         state = state.copy(discard = state.discard + cards)
-        events += GameEvent.Discarded(player, cards)
+        tell(GameEvent.Discarded(player, cards))
     }
 
     private fun collectEverything(player: Int, from: Int) {
@@ -436,7 +445,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         if (cards.isEmpty()) return
         change(from) { it.copy(hand = emptyList(), table = emptyList()) }
         change(player) { it.copy(hand = it.hand + cards) }
-        events += GameEvent.Collected(player, from, cards.size, cards)
+        tell(GameEvent.Collected(player, from, cards.size, cards))
     }
 
     private fun change(player: Int, edit: (PlayerState) -> PlayerState) {

@@ -91,6 +91,33 @@ class RandomGamesTest {
     }
 
     @Test
+    fun `every event has the state right after it`() {
+        forGames(50) { players, seed ->
+            var before: GameState? = null
+            playGame(players, seed, mayLeave = seed % 2 == 0) { _, outcome, _ ->
+                assertEquals(outcome.events.size, outcome.states.size)
+                var last = before
+                outcome.events.zip(outcome.states) { event, state ->
+                    val old = last ?: state
+                    fun hand(of: GameState, player: Int) = of.players[player].hand.size
+                    when (event) {
+                        is GameEvent.LivesLost ->
+                            assertTrue("$event", last == null || state.players[event.player].lives < old.players[event.player].lives)
+                        is GameEvent.LifeGained ->
+                            assertTrue("$event", last == null || state.players[event.player].lives > old.players[event.player].lives)
+                        is GameEvent.WentOut -> assertTrue("$event", state.players[event.player].isOut)
+                        is GameEvent.Drew ->
+                            assertTrue("$event", last == null || event.count == 0 || hand(state, event.player) > hand(old, event.player))
+                        else -> Unit
+                    }
+                    last = state
+                }
+                before = outcome.state
+            }
+        }
+    }
+
+    @Test
     fun `events show foreign cards only when they are face up`() {
         forGames(50) { players, seed ->
             playGame(players, seed, mayLeave = false) { _, outcome, _ ->

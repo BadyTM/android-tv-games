@@ -12,6 +12,7 @@ import en.hiddenbadge.rules.GameRules
 import en.hiddenbadge.rules.RandomChance
 import en.hiddenbadge.ui.GameSession
 import en.hiddenbadge.ui.GameView
+import en.hiddenbadge.ui.SoundPlayer
 import java.security.SecureRandom
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -23,6 +24,7 @@ class MainActivity : Activity() {
     private lateinit var roster: PhoneRoster
     private lateinit var session: GameSession
     private lateinit var gameView: GameView
+    private lateinit var sounds: SoundPlayer
 
     /** Runs only while the game is on screen. */
     private var phoneServer: PhoneServer? = null
@@ -36,8 +38,9 @@ class MainActivity : Activity() {
         roster = storage.createRoster()
         // Nobody can work out the order of the deck from the cards in their hand.
         val rules = GameRules(RandomChance(SecureRandom().asKotlinRandom()))
-        session = GameSession(rules, roster, storage.savedGame, onQuit = ::finish)
-        gameView = GameView(this, session, ::showChanges)
+        session = GameSession(rules, roster, storage.savedGame, storage.isSoundOn, onQuit = ::finish)
+        sounds = SoundPlayer(this)
+        gameView = GameView(this, session, sounds, ::showChanges)
         setContentView(gameView)
         gameView.requestFocus()
 
@@ -66,6 +69,11 @@ class MainActivity : Activity() {
         gameView.refresh()
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        sounds.release()
+    }
+
     /** Something changed on the phones, or may have. */
     private fun phonesChanged() {
         if (phoneServer == null) return
@@ -75,9 +83,13 @@ class MainActivity : Activity() {
         gameView.postDelayed(checkPhones, CHECK_TIME)
     }
 
-    /** Called after every change on the TV. Saves it and sends each phone what belongs to it. */
-    private fun showChanges() {
+    /**
+     * Called after every change. Saves it and sends each phone what belongs to it, but not before the TV
+     * has shown what happened.
+     */
+    private fun showChanges(isShown: Boolean) {
         storage.save(session, roster)
+        if (!isShown) return
         phoneServer?.publish(PhoneState.encodePublic(session), PhoneState.encodePrivate(session))
     }
 

@@ -2,8 +2,12 @@ package en.hiddenbadge.rules
 
 const val BOMB_DAMAGE = 3
 
-/** The state after an action and what happened on the way to it. */
-data class Outcome(val state: GameState, val events: List<GameEvent>)
+/**
+ * The state after an action and what happened on the way to it.
+ *
+ * @property states the state right after each of [events], so that they can be shown one by one
+ */
+data class Outcome(val state: GameState, val events: List<GameEvent>, val states: List<GameState>)
 
 /** The rules from GAME_PLAN.md. Holds no game state, every call returns a new one. */
 class GameRules(private val chance: Chance) {

@@ -18,6 +18,8 @@ class GameStorage(context: Context) {
 
     val savedGame = game.takeIf { isComplete }
 
+    val isSoundOn = preferences.getBoolean(KEY_SOUND, true)
+
     fun createRoster() = PhoneRoster(
         gameSeats = seats.takeIf { isComplete }.orEmpty(),
         seatCount = preferences.getInt(KEY_PLAYERS, PLAYER_COUNTS.first).coerceIn(PLAYER_COUNTS),
@@ -29,6 +31,7 @@ class GameStorage(context: Context) {
             .putString(KEY_GAME, game?.let(SavedGame::encode))
             .putString(KEY_SEATS, game?.let { SavedSeats.encode(roster.gameSeats) })
             .putInt(KEY_PLAYERS, roster.seatCount)
+            .putBoolean(KEY_SOUND, session.isSoundOn)
             .apply()
     }
 
@@ -36,5 +39,6 @@ class GameStorage(context: Context) {
         const val KEY_GAME = "game"
         const val KEY_SEATS = "seats"
         const val KEY_PLAYERS = "players"
+        const val KEY_SOUND = "sound"
     }
 }

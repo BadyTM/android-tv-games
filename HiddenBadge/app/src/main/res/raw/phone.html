@@ -180,6 +180,7 @@ let picked = null;     // Place of an action picked from a list: whose hand to d
 let pair = null;       // Places of the cards picked to be discarded together, when that is open.
 let chosen = null;     // Place of the action that the big button does.
 let isSending = false;
+let isSent = false;    // The TV has the answer and is still showing what it did.
 let isReading = false; // The list of characters is open.
 let situation = "";    // The question and the hand. When they change, an open card is closed.
 let quietUntil = 0;
@@ -231,7 +232,7 @@ function draw({ who = "", role = "", title = "", hint = "", code = "", name = nu
   fill($("hand"), hand);
   $("ok").textContent = ok;
   $("ok").hidden = !ok;
-  $("ok").disabled = !canOk;
+  $("ok").disabled = !canOk || isSent;
   $("back").textContent = back;
   $("back").hidden = !back;
   document.body.classList.toggle("quiet", quiet);
@@ -523,10 +524,13 @@ const option = (key, value, name, note, isChosen, isPossible) =>
 /** Sends the chosen action. The new state comes by itself. */
 async function answer() {
   const { number } = news.me;
-  if (chosen === null || number === null || isSending || Date.now() < quietUntil) return;
+  if (chosen === null || number === null || isSent || isSending || Date.now() < quietUntil) return;
   isSending = true;
   try {
+    const { v } = news;
     await request("/act?n=" + number + "&a=" + chosen, "POST", 4000);
+    isSent = news && news.v === v;
+    if (isSent) show();
   } catch { } // Refused when it was late. The newest state is on its way.
   isSending = false;
 }
@@ -552,7 +556,9 @@ async function listen() {
     try {
       poll = new AbortController();
       const known = news && !failures ? news.v : 0;
+      const old = news;
       news = JSON.parse(await request("/state?v=" + known, "GET", 20000, poll));
+      if (!old || old.v !== news.v) isSent = false;
       failures = 0;
       show();
     } catch {

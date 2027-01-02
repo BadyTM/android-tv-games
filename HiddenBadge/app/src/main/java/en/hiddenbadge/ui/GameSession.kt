@@ -10,6 +10,7 @@ import en.hiddenbadge.rules.Outcome
 import en.hiddenbadge.rules.PLAYER_COUNTS
 import en.hiddenbadge.rules.PlayerView
 import en.hiddenbadge.rules.PublicView
+import en.hiddenbadge.rules.Role
 import en.hiddenbadge.rules.playerView
 import en.hiddenbadge.rules.publicView
 import en.hiddenbadge.rules.visibleTo
@@ -21,6 +22,7 @@ sealed interface MenuItem {
     data object Continue : MenuItem
     data object NewGame : MenuItem
     data object Players : MenuItem
+    data object Sound : MenuItem
     data object MainMenu : MenuItem
     data object Quit : MenuItem
     data object Back : MenuItem
@@ -45,8 +47,15 @@ class GameSession(
     private val rules: GameRules,
     private val roster: PhoneRoster,
     savedGame: GameState? = null,
+    isSoundOn: Boolean = true,
     private val onQuit: () -> Unit,
 ) {
+    var isSoundOn = isSoundOn
+        private set
+
+    /** What has happened since [takeMoments]. */
+    private var moments: List<Moment> = emptyList()
+
     /** The game on the table. Stays there when it is over, until a new one is wanted. */
     private var game: GameState? = savedGame
 
@@ -120,15 +129,27 @@ class GameSession(
         return true
     }
 
+    /** What the TV should show one by one before the table as it is now. */
+    fun takeMoments(): List<Moment> = moments.also { moments = emptyList() }
+
     private fun show(outcome: Outcome) {
         game = outcome.state
-        val events = outcome.events.filterIndexed { index, event -> !isRoutine(event, outcome.events.take(index)) }
-        log = (log + events.map { it.visibleTo(null) }).takeLast(LOG_SIZE)
+        val new = outcome.events.indices.filter { !isRoutine(outcome.events[it], outcome.events.take(it)) }
+            .map { Moment(outcome.events[it].visibleTo(null), outcome.states[it].publicView().withoutEnd()) }
+        moments = moments + new
+        log = (log + new.map { it.event }).takeLast(LOG_SIZE)
         for (player in outcome.state.players.indices) {
             val own = outcome.events.map { it.visibleTo(player) }.filterIndexed { index, it -> it != outcome.events[index].visibleTo(null) }
             if (own.isNotEmpty()) news = news + (player to own)
         }
     }
+
+    /** Who has won and the roles of the others come after everything that happened before it. */
+    private fun PublicView.withoutEnd() = if (winner == null) this else copy(
+        winner = null,
+        winners = emptyList(),
+        players = players.map { if (it.isOut || it.role == Role.MARSHAL) it else it.copy(role = null) },
+    )
 
     /** Things that the table shows anyway, or that happen in every turn. */
     private fun isRoutine(event: GameEvent, before: List<GameEvent>): Boolean = when (event) {
@@ -202,6 +223,7 @@ class GameSession(
             MenuItem.Continue -> closeMenu()
             MenuItem.NewGame -> openMenu(Menu.LOBBY)
             MenuItem.Players -> selectMenuItem(1) // Confirms the setting and goes on.
+            MenuItem.Sound -> isSoundOn = !isSoundOn
             MenuItem.MainMenu -> openMenu(Menu.MAIN)
             MenuItem.Quit -> onQuit()
             MenuItem.Back -> back()
@@ -233,7 +255,9 @@ class GameSession(
     }
 
     private fun changeSetting(step: Int) {
-        if (menuItems.getOrNull(selectedMenuIndex) != MenuItem.Players) return
+        val item = menuItems.getOrNull(selectedMenuIndex)
+        if (item == MenuItem.Sound) isSoundOn = !isSoundOn
+        if (item != MenuItem.Players) return
         val offset = playerCount - PLAYER_COUNTS.first + step
         roster.changeSeatCount(PLAYER_COUNTS.first + offset.mod(PLAYER_COUNTS.count()))
     }
@@ -244,10 +268,10 @@ class GameSession(
         if (newMenu == Menu.LOBBY) roster.openLobby()
         if (newMenu == Menu.MAIN) roster.resumeGame()
         menuItems = when (newMenu) {
-            Menu.MAIN -> listOf(MenuItem.Continue, MenuItem.NewGame, MenuItem.Quit)
+            Menu.MAIN -> listOf(MenuItem.Continue, MenuItem.NewGame, MenuItem.Sound, MenuItem.Quit)
             Menu.LOBBY -> listOf(MenuItem.Players, if (game != null) MenuItem.MainMenu else MenuItem.Quit)
             Menu.PAUSE -> listOf(MenuItem.Continue) + roster.moveRequests().map(MenuItem::Move) +
-                MenuItem.SomebodyLeaves + MenuItem.MainMenu
+                MenuItem.SomebodyLeaves + MenuItem.Sound + MenuItem.MainMenu
             Menu.LEAVE -> listOf(MenuItem.Back) + checkNotNull(game).alive.map { MenuItem.Leave(it + 1) }
             Menu.CONFIRM -> error("Opened by its item")
         }

@@ -291,6 +291,13 @@ While the game is paused, the phones show no cards. After a restart somebody has
 Only a request with the matching code can be confirmed, one for each phone, and it ends after 2 minutes.
 The same way helps when the address of the TV changes, because the browser then forgets the id.
 
+### Phones wait for the TV
+
+The TV shows what happened one thing after another. The phones get the new state only after that,
+so that nobody reads the result of a flip on a phone first. The phone that answered cannot answer again meanwhile.
+Arrows, OK or Back on the remote skip the rest. The game is saved at once, before the animation.
+The roles of the living are shown only after the last thing that decided the game.
+
 ### How the game waits
 
 - The state has a list of open decisions: who, what for, and which answers are legal. The game goes
@@ -339,9 +346,9 @@ Copied 1:1 with tests. Only the changes below are expected. When something else 
 | `remote/PhoneRoster`, `PhoneRosterTest` | Before the game                                                                                   | 7 players instead of `PLAYER_COUNTS`, no `REST`. During a game seats are locked and saved. Also has the names, the requests to move and a lock, because more threads use it                                                 |
 | `remote/PhoneState`                     | Only `quote()`                                                                                    | The rest is written again as public and private views                                                                                                                                                                       |
 | `res/raw/phone.html`                    | `request()`, `listen()`, id, `escape()`, waking up after unlocking, redrawing only changes, names | Own screens. Keys in the storage start with `hiddenbadge-`                                                                                                                                                                  |
-| `ui/SoundPlayer`                        | Loading and playing                                                                               | Own sounds                                                                                                                                                                                                                  |
+| `ui/SoundPlayer`                        | Loading and playing                                                                               | Own sounds, always at the same speed                                                                                                                                                                                          |
 | `ui/GameView`                           | Screensaver, drawing of the QR code, menu, text that fits, animation tick                         | Drawing of the table is new                                                                                                                                                                                                 |
-| `ui/GameAnimation`                      | The idea: pure Kotlin, can be skipped                                                             | New content                                                                                                                                                                                                                 |
+| `ui/GameAnimation`                      | The idea: pure Kotlin, can be skipped                                                             | New content, only the queue and the times. What each event looks like is in `ui/Moment`                                                                                                                                        |
 | `ui/GameSession`                        | The idea of menus                                                                                 | New content, setup is for 4 to 7 players, no colors                                                                                                                                                                         |
 | `MainActivity`                          | Starting and stopping the server, Back, lifecycle                                                 | Every result goes to one phone. Phones are always on, without a setting. Looks every 5 seconds for phones that went away                                                                                                    |
 | `GameStorage`, `rules/SavedGame`        | The idea: text in `SharedPreferences`, damaged data are ignored                                   | New content                                                                                                                                                                                                                 |
@@ -409,8 +416,9 @@ Small ones. After each one stop and tell Mirek what to try.
 
 ### Phase 6: look and sounds
 
-- [ ] Own pictures of cards, characters and the table, short animations
-- [ ] Own sounds with a mute option, icon, banner
+- [x] Short animations: everything that happens is shown one by one, a button skips them
+- [x] Own sounds with a mute option
+- [ ] Own pictures of cards, characters and the table, icon, banner
 - [ ] Tried on the stick when Mirek asks, drawing is fast enough with 7 players
 
 **Check:** readable from the couch, a neighbor cannot read a phone easily.

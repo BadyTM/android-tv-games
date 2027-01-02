@@ -3,10 +3,12 @@ package en.hiddenbadge.rules
 /**
  * What everybody sees of one player.
  *
+ * @property character null only in tests
  * @property role null while it is secret, which ends when the player is out or the game is over
  * @property distance from the player on turn, null for that player and for those who are out
  */
 data class PublicPlayer(
+    val character: Character?,
     val role: Role?,
     val lives: Int,
     val maxLives: Int,
@@ -24,6 +26,7 @@ data class CardInPlay(val kind: CardKind, val by: Int, val target: Int?)
  * What the TV draws and every phone gets. Contains nothing secret.
  *
  * @property waitingFor players who have an open decision, nothing more about it
+ * @property deckCount also counts cards that Penny Ledger is looking at
  * @property winners players who have won, also those who are out
  */
 data class PublicView(
@@ -44,6 +47,7 @@ data class PublicView(
  *
  * @property question the open decision of this player, null when the game waits for somebody else
  * @property questionNumber has to be sent back with the answer, null without a question
+ * @property peeked cards from the top of the deck, one of which has to go back
  * @property refusals why cards of the hand cannot be used in the open decision. Empty without one
  * @property distances how far this player sees the others, by seat. Null for those who are out and for oneself
  * @property missingLives how many lives are needed to stay in the game, zero when none
@@ -52,6 +56,7 @@ data class PlayerView(
     val player: Int,
     val role: Role,
     val hand: List<Card>,
+    val peeked: List<Card>,
     val question: Question?,
     val questionNumber: Int?,
     val actions: List<Action>,
@@ -65,6 +70,7 @@ fun GameState.publicView(): PublicView {
     return PublicView(
         players = players.mapIndexed { seat, it ->
             PublicPlayer(
+                character = it.character,
                 role = it.role.takeIf { _ -> it.role == Role.MARSHAL || it.isOut || winner != null },
                 lives = maxOf(0, it.lives),
                 maxLives = it.maxLives,
@@ -78,7 +84,7 @@ fun GameState.publicView(): PublicView {
         current = current,
         waitingFor = questions.map { it.player },
         inPlay = questions.firstOrNull()?.let(::cardInPlay),
-        deckCount = deck.size,
+        deckCount = deck.size + peeked.size,
         discardCount = discard.size,
         discardTop = discard.lastOrNull(),
         market = market,
@@ -94,6 +100,7 @@ fun GameRules.playerView(state: GameState, player: Int): PlayerView {
         player = player,
         role = me.role,
         hand = me.hand,
+        peeked = if (question is Question.PutBack) state.peeked else emptyList(),
         question = question,
         questionNumber = question?.let { state.questionNumber },
         actions = legalActions(state, player),
@@ -115,5 +122,5 @@ private fun GameState.cardInPlay(question: Question): CardInPlay? = when (questi
         CardInPlay(CardKind.DUEL, question.startedBy, challenged)
     }
     is Question.TakeFromMarket -> CardInPlay(CardKind.MARKET_DAY, current, null)
-    is Question.PlayCards, is Question.DiscardExtra, is Question.SaveLife -> null
+    is Question.DrawFirst, is Question.PutBack, is Question.PlayCards, is Question.DiscardExtra, is Question.SaveLife -> null
 }

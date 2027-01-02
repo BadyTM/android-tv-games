@@ -40,6 +40,10 @@ button { border: 0; font: inherit; color: #FFF1DC; background: #3D4777; }
 }
 #list small { flex: none; font-size: 16px; font-weight: 400; }
 #list button:disabled { background: none; box-shadow: inset 0 0 0 2px #3D4777; color: #A9B2D6; }
+#power { padding: 0; background: none; font-size: 16px; line-height: 1.3; color: #C9D1F2; text-align: left; min-height: 44px; }
+#power u { text-decoration: none; font-weight: 700; color: #FFB347; }
+#list p { margin: 0; padding: 12px 18px; border-radius: 18px; background: #2A3259; font-size: 16px; line-height: 1.35; }
+#list p b { display: block; font-size: 18px; }
 #news, #mine { margin: 0; font-size: 17px; color: #C9D1F2; text-align: center; }
 #hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 #hand button {
@@ -76,6 +80,7 @@ button:focus-visible { outline: 4px solid #FFF1DC; outline-offset: 3px; }
     <div id="who"></div>
     <button id="role">Hold to see role</button>
   </header>
+  <button id="power"></button>
   <div id="status">
     <h1 id="title" aria-live="polite"></h1>
     <p id="hint"></p>
@@ -141,6 +146,18 @@ const ICONS = {
   ambush: "M10 21V5a2 2 0 0 1 4 0v16M10 14H7a2 2 0 0 1-2-2V9M14 12h3a2 2 0 0 0 2-2V7M4 21h16",
 };
 const ROLES = { MARSHAL: "Marshal", RANGER: "Ranger", BANDIT: "Bandit", DRIFTER: "Drifter" };
+// Name, power for the one who has it, and for the others.
+const CHARACTERS = {
+  QUICKDRAW_QUINN: ["Quickdraw Quinn", "You may play any number of Fire cards in a turn", "May play any number of Fire cards in a turn"],
+  SHADOW_SORREL: ["Shadow Sorrel", "Everybody sees you 1 farther", "Is 1 farther for everybody else"],
+  FARSIGHT_FINN: ["Farsight Finn", "You see everybody 1 closer", "Sees everybody 1 closer"],
+  OLD_EZRA: ["Old Ezra", "You draw a card for each life you lose", "Draws a card for each life lost"],
+  MAYOR_BELLAMY: ["Mayor Bellamy", "You draw a card when your hand is empty", "Draws a card when the hand is empty"],
+  DOC_MARIGOLD: ["Doc Marigold", "Your first draw can come from the hand of another player", "The first draw can come from another hand, at random"],
+  TILLY_TUBBS: ["Tilly Tubbs", "You always have a Water Trough. It adds up with a real one", "Always has a Water Trough, which adds up with a real one"],
+  PENNY_LEDGER: ["Penny Ledger", "You see the top three cards, keep two and put one back", "Sees the top three cards, keeps two and puts one back"],
+  CROW_ABERNATHY: ["Crow Abernathy", "You get all cards of everybody who is out", "Gets all cards of everybody who is out"],
+};
 const SIDES = { LAW: "The law wins", BANDITS: "The Bandits win", DRIFTER: "The Drifter wins" };
 const QUIET_TIME = 600; // A new question ignores taps that were meant for the last one.
 
@@ -151,8 +168,10 @@ let isTyping = false;  // The name was changed but not sent yet.
 let isHolding = false; // The role is shown only while the button is held.
 let poll = null;
 let opened = null;     // The card that was tapped: { item, target, loot }.
+let victim = null;     // Whose hand the first card of the turn comes from.
 let chosen = null;     // Place of the action that the big button does.
 let isSending = false;
+let isReading = false; // The list of characters is open.
 let situation = "";    // The question and the hand. When they change, an open card is closed.
 let quietUntil = 0;
 
@@ -182,13 +201,14 @@ function fill(element, html) {
 }
 
 /** Fills in the screen. Everything that is not named is hidden. */
-function draw({ who = "", role = "", title = "", hint = "", code = "", name = null, list = "", card = "", news = "", mine = "", hand = "", ok = "", canOk = true, back = "", quiet = false }) {
+function draw({ who = "", role = "", title = "", hint = "", code = "", name = null, list = "", card = "", news = "", mine = "", power = "", hand = "", ok = "", canOk = true, back = "", quiet = false }) {
   fill($("who"), who);
   $("who").hidden = false; // Keeps the button on the right.
   $("role").textContent = role;
   $("role").hidden = !role;
   $("status").hidden = !!card; // An open card takes its place.
   fill($("card"), card);
+  fill($("power"), power);
   fill($("news"), news);
   fill($("mine"), mine);
   $("title").textContent = title;
@@ -264,7 +284,9 @@ function showTable(who) {
   const { you, me, s } = news;
   const player = s.table.players[you - 1];
   const isPublic = player.role !== null;
+  const [character, power] = CHARACTERS[player.character];
   const head = {
+    power: `<u>${character}</u> ${power}. <u>Everybody ›</u>`,
     who: who + `<small>${isPublic ? ROLES[player.role] + " · " : ""}${player.out ? "Out of the game" : player.lives + " of " + player.maxLives + " lives"}</small>`,
     role: isPublic || isHolding ? "You are the " + ROLES[me.role] : "Hold to see role",
   };
@@ -272,9 +294,12 @@ function showTable(who) {
   if (now !== situation) {
     situation = now;
     opened = null;
+    victim = null;
+    isReading = false;
     quietUntil = Date.now() + QUIET_TIME;
   }
   chosen = null;
+  if (isReading) return showCharacters(head);
   if (s.table.winner) {
     return draw({
       ...head,
@@ -284,18 +309,38 @@ function showTable(who) {
   }
   if (opened) return showCard(head);
 
-  const pass = me.actions.findIndex(action => action.card === null && action.take === null);
+  const pass = me.actions.findIndex(action => action.card === null && action.take === null && action.target === null);
   if (pass >= 0) chosen = pass;
   const offered = me.actions.flatMap((action, i) => action.take ? [cardButton("t" + i, action.take, CARDS[action.take][2], false)] : []);
   const hand = me.hand.map((kind, i) => cardButton("h" + i, kind, refusal(i) || CARDS[kind][2], !!refusal(i)));
+  const drawing = me.question && me.question.type === "DRAW" ? me.actions.filter(action => action.target) : [];
+  if (victim) chosen = me.actions.findIndex(action => action.target === victim);
   draw({
     ...head,
     ...ask(),
+    list: drawing.map(({ target }) => option("victim", target, nameOf(target), handSize(target), target === victim, true)).join(""),
     news: me.news.map(tell).join("<br>") || "&nbsp;", // Keeps the cards in their place.
     hand: offered.concat(hand).join(""),
     mine: player.table.length ? "In front of you: " + player.table.map(cardName).join(", ") : "",
-    ok: pass < 0 ? "" : { PLAY: "End turn", SAVE: "Give up" }[me.question.type] || "Lose 1 life",
-    quiet: true,
+    ok: pass < 0 ? "" : victim ? "Take a card" : { DRAW: "Draw both from the deck", PLAY: "End turn", SAVE: "Give up" }[me.question.type] || "Lose 1 life",
+    quiet: !victim,
+  });
+}
+
+function handSize(seat) {
+  const count = news.s.table.players[seat - 1].cards;
+  return count + (count === 1 ? " card" : " cards");
+}
+
+/** Who plays for whom and what they can do. Everybody may know this. */
+function showCharacters(head) {
+  const { s } = news;
+  draw({
+    ...head,
+    power: "",
+    title: "Characters",
+    list: s.table.players.map((player, i) => `<p><b>${escape(nameOf(i + 1))}: ${CHARACTERS[player.character][0]}</b>${CHARACTERS[player.character][2]}</p>`).join(""),
+    back: "Back",
   });
 }
 
@@ -308,12 +353,16 @@ function ask() {
   const { players, current, waitingFor } = s.table;
   const { type, by, missing } = me.question || {};
   const extra = me.hand.length - players[you - 1].lives;
-  const troughFailed = players[you - 1].table.includes("WATER_TROUGH") ? "The Water Trough did not help. " : "";
+  const hasTrough = players[you - 1].table.includes("WATER_TROUGH");
+  const isTilly = players[you - 1].character === "TILLY_TUBBS";
+  const troughNote = hasTrough && isTilly ? "Neither trough helped. " : hasTrough || isTilly ? "The Water Trough did not help. " : "";
   switch (type) {
+    case "DRAW": return { title: "Draw 2 cards", hint: "The first one can come from a hand, at random" };
+    case "PUT_BACK": return { title: "Put one card back", hint: "You keep the other two. It goes on top of the deck" };
     case "PLAY": return { title: "Your turn", hint: "Tap a card to see more" };
     case "DISCARD": return { title: "Discard " + extra + (extra === 1 ? " card" : " cards"), hint: "You can keep as many as you have lives" };
-    case "FIRE": return { title: nameOf(by) + " shoots at you", hint: troughFailed + "Play a Dodge or lose 1 life" };
-    case "CROSSFIRE": return { title: "Crossfire from " + nameOf(by), hint: troughFailed + "Play a Dodge or lose 1 life" };
+    case "FIRE": return { title: nameOf(by) + " shoots at you", hint: troughNote + "Play a Dodge or lose 1 life" };
+    case "CROSSFIRE": return { title: "Crossfire from " + nameOf(by), hint: troughNote + "Play a Dodge or lose 1 life" };
     case "AMBUSH": return { title: "Ambush by " + nameOf(by), hint: "Discard a Fire card or lose 1 life" };
     case "DUEL": return { title: "Duel with " + nameOf(by), hint: "Discard a Fire card or lose 1 life" };
     case "MARKET": return { title: "Market Day", hint: me.actions.length === 1 ? "Take the last open card" : "Take one of the " + me.actions.length + " open cards" };
@@ -346,7 +395,8 @@ function refusal(place) {
     return { FIRE: "Nobody is in your reach", PICKPOCKET: "Nobody at distance 1 has a card", HANDCUFFS: "Nobody can get them now" }[kind] || "Nobody has a card";
   }
   if (type === "PLAY") return "Only when somebody shoots at you";
-  if (type === "MARKET") return "In your hand";
+  if (type === "MARKET" || type === "PUT_BACK") return "In your hand";
+  if (type === "DRAW") return "First draw your cards";
   if (kind === "DODGE") return "Does not help now";
   if (kind === "FIRE" || kind === "COLA") return "Not an answer to this";
   return type === "SAVE" ? "Cannot save you" : "Only in your turn";
@@ -384,11 +434,10 @@ function showCard(head) {
   }
   // The same cards are also taken from the market and discarded, which has no target.
   if (opened.target && left.length && (kind === "PICKPOCKET" || kind === "SABOTAGE")) {
-    const count = s.table.players[opened.target - 1].cards;
     if (left.length === 1) opened.loot = left[0].loot || "HAND";
     list += "<h2>Which card?</h2>" + left.map(({ loot }) => loot
       ? option("loot", loot, cardName(loot), "on the table", loot === opened.loot, true)
-      : option("loot", "HAND", "Random from the hand", count + (count === 1 ? " card" : " cards"), opened.loot === "HAND", true)).join("");
+      : option("loot", "HAND", "Random from the hand", handSize(opened.target), opened.loot === "HAND", true)).join("");
     left = left.filter(play => (play.loot || "HAND") === opened.loot);
   }
   chosen = left.length === 1 ? left[0].i : null;
@@ -401,7 +450,7 @@ function showCard(head) {
     ...head,
     card: `${icon(kind)}<div><b>${cardName(kind)}</b><p>${CARDS[kind][3]}${note ? `<em>${note}</em>` : ""}</p></div>`,
     list,
-    ok: plays.length ? { MARKET: "Take", DISCARD: "Discard" }[type] || "Play" : "",
+    ok: plays.length ? { MARKET: "Take", PUT_BACK: "Put back", DISCARD: "Discard" }[type] || "Play" : "",
     canOk: chosen !== null,
     back: "Back",
   });
@@ -480,6 +529,7 @@ $("ok").onclick = async () => {
 $("back").onclick = () => {
   if (isAtTable()) {
     opened = null;
+    isReading = false;
     show();
   } else if (isInLobby()) {
     isPicking = true;
@@ -492,7 +542,11 @@ $("back").onclick = () => {
 $("list").onclick = async event => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
-  const { seat, move, target, loot } = button.dataset;
+  const { seat, move, target, loot, victim: from } = button.dataset;
+  if (from && isAtTable()) {
+    victim = victim === Number(from) ? null : Number(from); // A second tap takes it back.
+    return show();
+  }
   if (opened && isAtTable()) {
     if (target) opened = { item: opened.item, target: Number(target) };
     if (loot) opened.loot = loot;
@@ -504,6 +558,13 @@ $("list").onclick = async event => {
     isPicking = false;
     if (news && news.you === Number(seat)) show();
   } catch { } // When somebody else was faster, the next answer shows the seat as taken.
+};
+
+$("power").onclick = () => {
+  if (!isAtTable()) return;
+  isReading = true;
+  show();
+  scrollTo(0, 0);
 };
 
 $("hand").onclick = event => {

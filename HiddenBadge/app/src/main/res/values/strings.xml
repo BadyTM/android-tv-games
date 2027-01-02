@@ -69,6 +69,8 @@
     <string name="event_discarded_one">%1$s loses %2$s to the discard pile</string>
     <string name="event_discarded">%1$s discards all %2$d cards</string>
     <string name="event_stolen">%1$s takes %2$s from %3$s</string>
+    <string name="event_collected_one">%1$s gets the last card of %2$s</string>
+    <string name="event_collected">%1$s gets all %3$d cards of %2$s</string>
     <string name="event_secret_card">a card</string>
     <string name="event_took">%1$s takes %2$s from the market</string>
     <string name="event_shuffled">The discard pile is shuffled into the deck</string>
@@ -101,4 +103,23 @@
     <string name="card_water_trough">Water Trough</string>
     <string name="card_handcuffs">Handcuffs</string>
     <string name="card_bomb">Bomb</string>
+
+    <string name="character_quickdraw_quinn">Quickdraw Quinn</string>
+    <string name="power_quickdraw_quinn">Any number of Fire cards</string>
+    <string name="character_shadow_sorrel">Shadow Sorrel</string>
+    <string name="power_shadow_sorrel">Others are 1 farther away</string>
+    <string name="character_farsight_finn">Farsight Finn</string>
+    <string name="power_farsight_finn">Sees others 1 closer</string>
+    <string name="character_old_ezra">Old Ezra</string>
+    <string name="power_old_ezra">Draws for lost lives</string>
+    <string name="character_mayor_bellamy">Mayor Bellamy</string>
+    <string name="power_mayor_bellamy">Never without a card</string>
+    <string name="character_doc_marigold">Doc Marigold</string>
+    <string name="power_doc_marigold">May draw from a hand</string>
+    <string name="character_tilly_tubbs">Tilly Tubbs</string>
+    <string name="power_tilly_tubbs">Always has a trough</string>
+    <string name="character_penny_ledger">Penny Ledger</string>
+    <string name="power_penny_ledger">Picks 2 of 3 cards</string>
+    <string name="character_crow_abernathy">Crow Abernathy</string>
+    <string name="power_crow_abernathy">Gets cards of the fallen</string>
 </resources>

@@ -26,6 +26,11 @@ sealed interface Step {
 sealed interface Question : Step {
     override val player: Int
 
+    /** Doc Marigold may take the first card of the turn from a hand instead of the deck. */
+    data class DrawFirst(override val player: Int) : Question
+
+    /** Penny Ledger returns one of [GameState.peeked] to the deck. */
+    data class PutBack(override val player: Int) : Question
     data class PlayCards(override val player: Int) : Question
 
     /** Too many cards at the end of the turn. Asked again after each discarded card. */
@@ -37,8 +42,13 @@ sealed interface Question : Step {
     data class AnswerDuel(override val player: Int, val opponent: Int, val startedBy: Int) : Question
     data class TakeFromMarket(override val player: Int) : Question
 
-    /** The last life is lost. [by] is who is responsible, if anybody. Asked again after each Cola. */
-    data class SaveLife(override val player: Int, val by: Int?) : Question
+    /**
+     * The last life is lost. Asked again after each Cola.
+     *
+     * @property by who is responsible, if anybody
+     * @property lost how many lives were lost at once
+     */
+    data class SaveLife(override val player: Int, val by: Int?, val lost: Int = 1) : Question
 }
 
 /** Why a card cannot be used in an open decision. */
@@ -66,9 +76,12 @@ sealed interface Action {
      */
     data class Play(val card: Card, val target: Int? = null, val loot: Card? = null) : Action
 
-    /** Discards a card from the hand as an answer, or takes one from the market. */
+    /** Takes a random card from the hand of [target] instead of the deck. */
+    data class DrawFrom(val target: Int) : Action
+
+    /** Discards a card from the hand as an answer, takes one from the market or puts one back on the deck. */
     data class Choose(val card: Card) : Action
 
-    /** Ends the turn, or gives up: takes the hit, loses the Duel, does not save the last life. */
+    /** Ends the turn, draws from the deck, or gives up: takes the hit, loses the Duel, does not save the last life. */
     data object Pass : Action
 }

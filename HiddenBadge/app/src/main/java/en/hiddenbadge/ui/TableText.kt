@@ -62,6 +62,9 @@ class TableText(private val context: Context, private val nameOf: (Int) -> Strin
             val card = event.card?.let { nameOf(it.kind) } ?: text(R.string.event_secret_card)
             text(R.string.event_stolen, nameOf(event.by), card, nameOf(event.from))
         }
+        is GameEvent.Collected ->
+            if (event.count == 1) text(R.string.event_collected_one, nameOf(event.by), nameOf(event.from))
+            else text(R.string.event_collected, nameOf(event.by), nameOf(event.from), event.count)
         is GameEvent.TookFromMarket -> text(R.string.event_took, nameOf(event.player), nameOf(event.card.kind))
         GameEvent.DeckShuffled -> text(R.string.event_shuffled)
         is GameEvent.WentOut -> text(R.string.event_out, nameOf(event.player), nameOf(event.role))

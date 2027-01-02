@@ -19,6 +19,18 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         val card = (action as? Action.Choose)?.card
         nextStep() // Questions that are asked again put themselves back.
         when (question) {
+            is Question.DrawFirst ->
+                if (action is Action.DrawFrom) {
+                    steal(player, action.target, loot = null)
+                    draw(player, 1)
+                } else {
+                    draw(player, 2)
+                }
+            is Question.PutBack -> {
+                val kept = state.peeked - card!!
+                state = state.copy(deck = listOf(card) + state.deck, peeked = emptyList())
+                give(player, kept)
+            }
             is Question.PlayCards ->
                 if (action is Action.Play) {
                     addSteps(question)
@@ -51,7 +63,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 } else {
                     answerWith(player, card)
                     gainLife(player)
-                    if (state.players[player].lives < 1) addSteps(question)
+                    if (state.players[player].lives < 1) addSteps(question) else drawForLostLives(player, question.lost)
                 }
         }
         return finish()
@@ -61,6 +73,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun finish(): Outcome {
         while (state.winner == null) {
             val step = state.agenda.first()
+            if (isBetweenCards(step)) fillEmptyHand()
             if (step is Question && !isPointless(step)) break
             nextStep()
             when (step) {
@@ -77,6 +90,16 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         return Outcome(state.copy(questionNumber = state.questionNumber + 1), events)
     }
 
+    /** True when no card is being played. */
+    private fun isBetweenCards(step: Step): Boolean = when (step) {
+        Step.CheckBomb, Step.CheckHandcuffs, Step.Draw, Step.NextTurn,
+        is Question.DrawFirst, is Question.PutBack, is Question.PlayCards, is Question.DiscardExtra,
+        -> true
+        Step.CloseMarket, is Step.Shot, is Question.DodgeShot, is Question.AnswerAmbush, is Question.AnswerDuel,
+        is Question.TakeFromMarket, is Question.SaveLife,
+        -> false
+    }
+
     /** Only what everybody can see may decide this, never the cards in a hand. */
     private fun isPointless(question: Question): Boolean = when (question) {
         is Question.DiscardExtra -> state.players[question.player].run { hand.size <= lives }
@@ -90,12 +113,13 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         when (step) {
             Step.CheckBomb -> checkBomb(player)
             Step.CheckHandcuffs -> checkHandcuffs(player)
-            Step.Draw -> draw(player, 2)
+            Step.Draw -> drawForTurn(player)
             Step.CloseMarket -> state = state.copy(discard = state.discard + state.market, market = emptyList())
             Step.NextTurn -> startTurn(state.othersFrom(player).first())
             is Step.Shot -> {
-                val dodged = state.players[step.player].has(CardKind.WATER_TROUGH) &&
-                    flip(step.player, CardKind.WATER_TROUGH) { it?.isHearts == true }
+                val target = state.players[step.player]
+                val troughs = listOf(target.character == Character.TILLY_TUBBS, target.has(CardKind.WATER_TROUGH)).count { it }
+                val dodged = (1..troughs).any { flip(step.player, CardKind.WATER_TROUGH) { it?.isHearts == true } }
                 if (!dodged) addSteps(Question.DodgeShot(step.player, step.by, step.kind))
             }
             is Question -> error("Questions are answered by players")
@@ -117,6 +141,33 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             ),
         )
         events += GameEvent.TurnStarted(player)
+    }
+
+    private fun drawForTurn(player: Int) {
+        when (state.players[player].character) {
+            Character.DOC_MARIGOLD ->
+                if (state.othersFrom(player).any { state.players[it].hand.isNotEmpty() }) {
+                    addSteps(Question.DrawFirst(player))
+                } else {
+                    draw(player, 2)
+                }
+            Character.PENNY_LEDGER -> {
+                val cards = takeFromDeck(PEEKED_CARDS)
+                if (cards.size == PEEKED_CARDS) {
+                    state = state.copy(peeked = cards)
+                    addSteps(Question.PutBack(player))
+                } else {
+                    give(player, cards)
+                }
+            }
+            else -> draw(player, 2)
+        }
+    }
+
+    /** Mayor Bellamy never stays without cards, unless there are none left. */
+    private fun fillEmptyHand() {
+        val mayor = state.alive.find { state.players[it].character == Character.MAYOR_BELLAMY } ?: return
+        if (state.players[mayor].hand.isEmpty() && state.deck.size + state.discard.size > 0) draw(mayor, 1)
     }
 
     private fun checkBomb(player: Int) {
@@ -221,14 +272,20 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun hurt(player: Int, count: Int, by: Int?) {
         change(player) { it.copy(lives = it.lives - count) }
         events += GameEvent.LivesLost(player, count)
-        if (state.players[player].lives < 1) addSteps(Question.SaveLife(player, by))
+        if (state.players[player].lives < 1) addSteps(Question.SaveLife(player, by, count)) else drawForLostLives(player, count)
+    }
+
+    private fun drawForLostLives(player: Int, count: Int) {
+        if (state.players[player].character == Character.OLD_EZRA) draw(player, count)
     }
 
     private fun putOut(player: Int, by: Int?) {
         val role = state.players[player].role
         change(player) { it.copy(lives = 0, isOut = true) }
         events += GameEvent.WentOut(player, role)
-        discardEverything(player)
+        if (player == state.current) state = state.copy(deck = state.peeked + state.deck, peeked = emptyList())
+        val heir = state.alive.find { state.players[it].character == Character.CROW_ABERNATHY }
+        if (heir == null) discardEverything(player) else collectEverything(heir, player)
         if (state.winner != null) return
 
         state = state.copy(
@@ -265,8 +322,10 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         }
     }
 
-    private fun draw(player: Int, count: Int) {
-        val cards = takeFromDeck(count)
+    private fun draw(player: Int, count: Int) = give(player, takeFromDeck(count))
+
+    /** [cards] come from the deck. */
+    private fun give(player: Int, cards: List<Card>) {
         change(player) { it.copy(hand = it.hand + cards) }
         events += GameEvent.Drew(player, cards.size, cards)
     }
@@ -296,6 +355,14 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         events += GameEvent.Discarded(player, cards)
     }
 
+    private fun collectEverything(player: Int, from: Int) {
+        val cards = state.players[from].run { hand + table }
+        if (cards.isEmpty()) return
+        change(from) { it.copy(hand = emptyList(), table = emptyList()) }
+        change(player) { it.copy(hand = it.hand + cards) }
+        events += GameEvent.Collected(player, from, cards.size, cards)
+    }
+
     private fun change(player: Int, edit: (PlayerState) -> PlayerState) {
         state = state.copy(players = state.players.mapIndexed { seat, it -> if (seat == player) edit(it) else it })
     }
@@ -310,5 +377,10 @@ internal class Resolver(private var state: GameState, private val chance: Chance
 
     private fun addSteps(steps: List<Step>) {
         state = state.copy(agenda = steps + state.agenda)
+    }
+
+    private companion object {
+        /** How many cards Penny Ledger looks at. */
+        const val PEEKED_CARDS = 3
     }
 }

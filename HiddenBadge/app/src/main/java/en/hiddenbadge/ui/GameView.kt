@@ -39,7 +39,8 @@ class GameView(
     private data class Box(
         val name: String,
         val badge: String,
-        val role: String,
+        val person: String,
+        val personWithPower: String,
         val line: String,
         val cards: String,
         val lives: Int,
@@ -241,6 +242,9 @@ class GameView(
         val isOnTurn = !isOver && index == table.current
         val isWaitedFor = index in table.waitingFor && (!isOnTurn || table.inPlay != null || player.lives == 0)
         val distance = player.distance.takeIf { !isOver }
+        // The star says who is the Marshal.
+        val role = player.role?.takeIf { it != Role.MARSHAL }?.let(tableText::nameOf)
+        val person = listOfNotNull(role, player.character?.let { text(it.look.name) }).joinToString(" · ")
         return Box(
             name = nameOf(index + 1),
             badge = when {
@@ -249,7 +253,8 @@ class GameView(
                 isOnTurn -> text(R.string.box_turn)
                 else -> ""
             },
-            role = player.role?.let(tableText::nameOf).orEmpty(),
+            person = person,
+            personWithPower = listOfNotNull(person, player.character?.let { text(it.look.power) }).joinToString(" · "),
             line = when {
                 player.isOut -> text(R.string.box_out)
                 isOnTurn -> text(R.string.box_reach, player.reach)
@@ -475,7 +480,8 @@ class GameView(
             nameLeft += 50 * unit
         }
         drawLeft(canvas, box.name, nameLeft, top + 56 * unit, nameRight - nameLeft, if (box.isOut) textPaint else namePaint)
-        drawLeft(canvas, box.role, start, top + 102 * unit, end - start, textPaint)
+        val hasPower = !box.isOut && textPaint.measureText(box.personWithPower) <= end - start
+        drawLeft(canvas, if (hasPower) box.personWithPower else box.person, start, top + 102 * unit, end - start, textPaint)
         for (life in 0 until box.maxLives) {
             val x = start + life * 34 * unit
             val paint = if (life < box.lives) lifePaint else lostLifePaint

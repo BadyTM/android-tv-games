@@ -3,6 +3,7 @@ package en.hiddenbadge.rules
 import kotlin.math.abs
 
 /**
+ * @property character null only in tests of the rules without characters
  * @property lives zero or less only while the player is asked to save the last life, or is out
  * @property table equipment in front of the player
  */
@@ -13,6 +14,7 @@ data class PlayerState(
     val hand: List<Card> = emptyList(),
     val table: List<Card> = emptyList(),
     val isOut: Boolean = false,
+    val character: Character? = null,
 ) {
     val weapon: Card? get() = table.find { it.kind.isWeapon }
     val reach: Int get() = weapon?.kind?.reach ?: DEFAULT_REACH
@@ -28,6 +30,7 @@ data class PlayerState(
  * @property deck the top card is first
  * @property discard the top card is last
  * @property market cards turned up by Market Day
+ * @property peeked cards from the top of the deck that only the player on turn sees, before one goes back
  * @property firesPlayed Fire cards played in this turn
  * @property agenda what is still to happen, the next step is first. Between two actions it starts
  * with a [Question]. Empty when the game is over
@@ -39,11 +42,12 @@ data class GameState(
     val deck: List<Card>,
     val discard: List<Card> = emptyList(),
     val market: List<Card> = emptyList(),
+    val peeked: List<Card> = emptyList(),
     val firesPlayed: Int = 0,
     val agenda: List<Step> = emptyList(),
     val questionNumber: Int = 0,
 ) {
-    /** Open decisions. Without characters there is never more than one. */
+    /** Open decisions. So far there is never more than one. */
     val questions: List<Question> get() = listOfNotNull(agenda.firstOrNull() as? Question)
 
     val alive: List<Int> get() = players.indices.filter { !players[it].isOut }
@@ -70,8 +74,10 @@ data class GameState(
     fun distance(from: Int, to: Int): Int {
         val seats = alive
         val places = abs(seats.indexOf(from) - seats.indexOf(to))
-        val farther = if (players[to].has(CardKind.SKITTISH_HORSE)) 1 else 0
-        val closer = if (players[from].has(CardKind.SPYGLASS)) 1 else 0
+        val target = players[to]
+        val viewer = players[from]
+        val farther = listOf(target.has(CardKind.SKITTISH_HORSE), target.character == Character.SHADOW_SORREL).count { it }
+        val closer = listOf(viewer.has(CardKind.SPYGLASS), viewer.character == Character.FARSIGHT_FINN).count { it }
         return maxOf(1, minOf(places, seats.size - places) + farther - closer)
     }
 }

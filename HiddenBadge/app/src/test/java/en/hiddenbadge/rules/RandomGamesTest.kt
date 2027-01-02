@@ -89,11 +89,55 @@ class RandomGamesTest {
                         is GameEvent.Drew -> assertEquals(viewer == seen.player, seen.cards != null)
                         is GameEvent.Stolen ->
                             assertEquals(!seen.fromHand || viewer == seen.by || viewer == seen.from, seen.card != null)
+                        is GameEvent.Collected ->
+                            assertEquals(viewer == seen.by || viewer == seen.from, seen.cards != null)
                         else -> assertEquals(event, seen)
                     }
                 }
             }
         }
+    }
+
+    @Test
+    fun `every power is used in real games`() {
+        val seen = mutableSetOf<Character>()
+        for (players in PLAYER_COUNTS) for (seed in 1..20) {
+            var before: GameState? = null
+            playGame(players, seed, mayLeave = false) { _, outcome, _ ->
+                val state = outcome.state
+                fun who(player: Int) = state.players[player].character!!
+                for ((index, event) in outcome.events.withIndex()) {
+                    val next = outcome.events.getOrNull(index + 1)
+                    when (event) {
+                        is GameEvent.Collected -> seen += who(event.by)
+                        is GameEvent.LivesLost ->
+                            if (next is GameEvent.Drew && next.player == event.player && next.count == event.count) seen += who(event.player)
+                        is GameEvent.Flipped ->
+                            if (event.reason == CardKind.WATER_TROUGH && before!!.players[event.player].table.none { it.kind == event.reason }) {
+                                seen += who(event.player)
+                            }
+                        is GameEvent.Stolen -> if (before!!.questions.single() is Question.DrawFirst) seen += who(event.by)
+                        is GameEvent.Drew -> {
+                            if (before?.questions?.single() is Question.PutBack) seen += who(event.player)
+                            if (event.count == 1 && who(event.player) == Character.MAYOR_BELLAMY) seen += who(event.player)
+                        }
+                        is GameEvent.Played -> {
+                            val old = before!!.players[event.player]
+                            val isFire = event.card.kind == CardKind.FIRE
+                            if (isFire && before!!.firesPlayed > 0 && !old.has(CardKind.TWIN_PISTOLS)) seen += who(event.player)
+                        }
+                        else -> Unit
+                    }
+                }
+                for (player in state.alive) for (other in state.othersFrom(player)) {
+                    val plain = state.copy(players = state.players.map { it.copy(character = null) }).distance(player, other)
+                    if (state.distance(player, other) > plain) seen += who(other)
+                    if (state.distance(player, other) < plain) seen += who(player)
+                }
+                before = state
+            }
+        }
+        assertEquals(Character.entries.toSet(), seen)
     }
 
     private fun assertValid(state: GameState) {

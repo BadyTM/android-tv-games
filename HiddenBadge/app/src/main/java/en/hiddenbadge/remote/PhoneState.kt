@@ -45,6 +45,8 @@ object PhoneState {
 
     private fun encodeQuestion(question: Question, view: PlayerView): String {
         val (type, by) = when (question) {
+            is Question.DrawFirst -> "DRAW" to null
+            is Question.PutBack -> "PUT_BACK" to null
             is Question.PlayCards -> "PLAY" to null
             is Question.DiscardExtra -> "DISCARD" to null
             is Question.DodgeShot -> question.kind.name to question.by
@@ -56,19 +58,20 @@ object PhoneState {
         return json("number" to view.questionNumber, "type" to type, "by" to by?.plus(1), "missing" to view.missingLives)
     }
 
-    /** The page sends back the place of an action in the list. One without any card passes. */
+    /** The page sends back the place of an action in the list. One without a card and a target passes. */
     private fun encodeAction(action: Action, view: PlayerView): String {
         val card = when (action) {
             is Action.Play -> action.card
             is Action.Choose -> action.card
-            Action.Pass -> null
+            is Action.DrawFrom, Action.Pass -> null
         }
         val place = view.hand.indexOf(card).takeIf { it >= 0 }
         val play = action as? Action.Play
+        val target = play?.target ?: (action as? Action.DrawFrom)?.target
         return json(
             "card" to place,
             "take" to card?.kind?.name.takeIf { place == null },
-            "target" to play?.target?.plus(1),
+            "target" to target?.plus(1),
             "loot" to play?.loot?.kind?.name,
         )
     }
@@ -80,6 +83,11 @@ object PhoneState {
             "who" to (if (event.by == player) event.from else event.by) + 1,
             "cards" to listOfNotNull(event.card?.kind?.name),
         )
+        is GameEvent.Collected -> json(
+            "type" to if (event.by == player) "TOOK" else "LOST",
+            "who" to (if (event.by == player) event.from else event.by) + 1,
+            "cards" to event.cards?.map { it.kind.name },
+        )
         else -> error("Everybody knows about ${event::class}")
     }
 
@@ -87,6 +95,7 @@ object PhoneState {
         "players" to table.players.map {
             Raw(
                 json(
+                    "character" to it.character?.name,
                     "role" to it.role?.name,
                     "lives" to it.lives,
                     "maxLives" to it.maxLives,

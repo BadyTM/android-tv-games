@@ -36,13 +36,15 @@ class GameRulesTest {
             val game = GameRules(RandomChance(Random(players))).newGame(players).state
             assertAllCards(game)
             assertEquals(game.marshal, game.current)
-            assertEquals(listOf(Question.PlayCards(game.marshal)), game.questions)
+            assertEquals(game.marshal, game.questions.single().player)
             for ((seat, player) in game.players.withIndex()) {
-                assertEquals(if (seat == game.marshal) 5 else 4, player.lives)
+                assertEquals(player.character!!.lives + if (seat == game.marshal) 1 else 0, player.lives)
                 assertEquals(player.maxLives, player.lives)
-                // The Marshal has already drawn two cards.
-                assertEquals(if (seat == game.marshal) 7 else 4, player.hand.size)
+                // The Marshal has already drawn two cards, or is asked about it.
+                val drawn = if (seat == game.marshal && game.questions.single() is Question.PlayCards) 2 else 0
+                assertEquals(player.lives + drawn, player.hand.size)
             }
+            assertEquals(players, game.players.map { it.character }.toSet().size)
         }
     }
 
@@ -477,9 +479,9 @@ class GameRulesTest {
         val game = TestGame(
             TestPlayer(), TestPlayer(listOf(COLA), listOf(BOMB), lives = 2), top = listOf(EXPLOSION),
         ).pass()
-        assertEquals(Question.SaveLife(1, null), game.question)
+        assertEquals(Question.SaveLife(1, null, lost = 3), game.question)
         game.choose(COLA)
-        assertEquals("One Cola is not enough", Question.SaveLife(1, null), game.question)
+        assertEquals("One Cola is not enough", Question.SaveLife(1, null, lost = 3), game.question)
         game.pass()
         assertTrue(game.isOut(1))
         assertEquals(emptyList<CardKind>(), game.handOf(0))

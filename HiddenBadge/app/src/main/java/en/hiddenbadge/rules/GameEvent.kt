@@ -21,6 +21,9 @@ sealed interface GameEvent {
 
     /** [card] is null for those who may not see it. */
     data class Stolen(val by: Int, val from: Int, val card: Card?, val fromHand: Boolean) : GameEvent
+
+    /** [by] got all cards of [from], who is out. [cards] are null for those who may not see them. */
+    data class Collected(val by: Int, val from: Int, val count: Int, val cards: List<Card>?) : GameEvent
     data class MarketOpened(val cards: List<Card>) : GameEvent
     data class TookFromMarket(val player: Int, val card: Card) : GameEvent
     data object DeckShuffled : GameEvent
@@ -32,5 +35,6 @@ sealed interface GameEvent {
 fun GameEvent.visibleTo(viewer: Int?): GameEvent = when (this) {
     is GameEvent.Drew -> if (viewer == player) this else copy(cards = null)
     is GameEvent.Stolen -> if (!fromHand || viewer == by || viewer == from) this else copy(card = null)
+    is GameEvent.Collected -> if (viewer == by || viewer == from) this else copy(cards = null)
     else -> this
 }

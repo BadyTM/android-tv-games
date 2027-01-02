@@ -132,7 +132,7 @@ class GameSession(
     /** Things that the table shows anyway, or that happen in every turn. */
     private fun isRoutine(event: GameEvent, before: List<GameEvent>): Boolean = when (event) {
         is GameEvent.TurnStarted, is GameEvent.TurnLost, is GameEvent.MarketOpened, is GameEvent.GameWon -> true
-        is GameEvent.Drew -> event.count == 0 || GameEvent.TurnStarted(event.player) in before
+        is GameEvent.Drew -> event.count == 0 || event.count == 2 && GameEvent.TurnStarted(event.player) in before
         is GameEvent.Discarded -> (before.lastOrNull() as? GameEvent.WentOut)?.player == event.player
         else -> false
     }

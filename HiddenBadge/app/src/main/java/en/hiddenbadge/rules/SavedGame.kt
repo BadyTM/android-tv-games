@@ -2,7 +2,8 @@ package en.hiddenbadge.rules
 
 /** Turns a game into a text and back, so it can be stored after every action. The text has all the secrets. */
 object SavedGame {
-    private const val VERSION = "1"
+    private const val VERSION = "2"
+    private const val NOBODY = "-"
 
     fun encode(state: GameState): String = listOf(
         VERSION,
@@ -15,8 +16,9 @@ object SavedGame {
         state.agenda.joinToString(",", transform = ::encodeStep),
         state.players.joinToString("/") {
             listOf(it.role, it.maxLives, it.lives, it.isOut, encodeCards(it.hand), encodeCards(it.table))
-                .joinToString(":")
+                .plus(it.character ?: NOBODY).joinToString(":")
         },
+        encodeCards(state.peeked),
     ).joinToString(";")
 
     /** Returns null for text that is damaged, from another version, or not a playable game. */
@@ -27,7 +29,7 @@ object SavedGame {
     }
 
     private fun decodeParts(parts: List<String>): GameState {
-        require(parts.size == 9 && parts[0] == VERSION)
+        require(parts.size == 10 && parts[0] == VERSION)
         return GameState(
             current = parts[1].toInt(),
             firesPlayed = parts[2].toInt(),
@@ -37,12 +39,13 @@ object SavedGame {
             market = decodeCards(parts[6]),
             agenda = parts[7].split(",").map(::decodeStep),
             players = parts[8].split("/").map(::decodePlayer),
+            peeked = decodeCards(parts[9]),
         )
     }
 
     private fun decodePlayer(text: String): PlayerState {
         val parts = text.split(":")
-        require(parts.size == 6)
+        require(parts.size == 7)
         return PlayerState(
             role = Role.valueOf(parts[0]),
             maxLives = parts[1].toInt(),
@@ -50,6 +53,7 @@ object SavedGame {
             isOut = requireNotNull(parts[3].toBooleanStrictOrNull()),
             hand = decodeCards(parts[4]),
             table = decodeCards(parts[5]),
+            character = if (parts[6] == NOBODY) null else Character.valueOf(parts[6]),
         )
     }
 
@@ -66,13 +70,15 @@ object SavedGame {
         Step.CloseMarket -> "close"
         Step.NextTurn -> "next"
         is Step.Shot -> "shot:${step.player}:${step.by}:${step.kind}"
+        is Question.DrawFirst -> "first:${step.player}"
+        is Question.PutBack -> "back:${step.player}"
         is Question.PlayCards -> "play:${step.player}"
         is Question.DiscardExtra -> "discard:${step.player}"
         is Question.DodgeShot -> "dodge:${step.player}:${step.by}:${step.kind}"
         is Question.AnswerAmbush -> "ambush:${step.player}:${step.by}"
         is Question.AnswerDuel -> "duel:${step.player}:${step.opponent}:${step.startedBy}"
         is Question.TakeFromMarket -> "market:${step.player}"
-        is Question.SaveLife -> "save:${step.player}:${step.by ?: "-"}"
+        is Question.SaveLife -> "save:${step.player}:${step.by ?: NOBODY}:${step.lost}"
     }
 
     private fun decodeStep(text: String): Step {
@@ -86,13 +92,15 @@ object SavedGame {
             "close" -> Step.CloseMarket
             "next" -> Step.NextTurn
             "shot" -> Step.Shot(seat(1), seat(2), kind())
+            "first" -> Question.DrawFirst(seat(1))
+            "back" -> Question.PutBack(seat(1))
             "play" -> Question.PlayCards(seat(1))
             "discard" -> Question.DiscardExtra(seat(1))
             "dodge" -> Question.DodgeShot(seat(1), seat(2), kind())
             "ambush" -> Question.AnswerAmbush(seat(1), seat(2))
             "duel" -> Question.AnswerDuel(seat(1), seat(2), seat(3))
             "market" -> Question.TakeFromMarket(seat(1))
-            "save" -> Question.SaveLife(seat(1), if (parts.getOrNull(2) == "-") null else seat(2))
+            "save" -> Question.SaveLife(seat(1), if (parts.getOrNull(2) == NOBODY) null else seat(2), lost = seat(3))
             else -> throw IllegalArgumentException("Unknown step")
         }
         require(encodeStep(step) == text)
@@ -101,9 +109,10 @@ object SavedGame {
 
     private fun isPlayable(state: GameState): Boolean {
         val players = state.players
-        val cards = state.deck + state.discard + state.market + players.flatMap { it.hand + it.table }
+        val cards = state.deck + state.discard + state.market + state.peeked + players.flatMap { it.hand + it.table }
         return players.size in PLAYER_COUNTS &&
             players.map { it.role }.sorted() == Role.forPlayers(players.size).sorted() &&
+            players.mapNotNull { it.character }.run { toSet().size == size } &&
             cards.size == ALL_CARDS.size && cards.toSet().size == ALL_CARDS.size &&
             state.current in players.indices &&
             state.firesPlayed >= 0 &&
@@ -124,6 +133,7 @@ object SavedGame {
         val question = state.agenda.first() as? Question ?: return false
         val losingLastLife = state.alive.filter { state.players[it].lives < 1 }
         val isQuestionValid = when (question) {
+            is Question.PutBack -> state.peeked.isNotEmpty()
             is Question.DiscardExtra -> state.players.getOrNull(question.player)?.run { hand.size > lives } == true
             is Question.TakeFromMarket -> state.market.isNotEmpty()
             is Question.SaveLife -> state.alive.size > 2
@@ -131,6 +141,7 @@ object SavedGame {
         }
         return isQuestionValid &&
             state.agenda.indexOf(Step.NextTurn) == state.agenda.lastIndex &&
+            (state.peeked.isEmpty() || question is Question.PutBack) &&
             (state.market.isEmpty() || Step.CloseMarket in state.agenda) &&
             losingLastLife == listOfNotNull((question as? Question.SaveLife)?.player) &&
             state.agenda.all { isStepValid(state, it) }
@@ -145,11 +156,14 @@ object SavedGame {
             is Question.AnswerAmbush -> areOpponents(step.player, step.by)
             is Question.AnswerDuel ->
                 areOpponents(step.player, step.opponent) && step.startedBy in listOf(step.player, step.opponent)
+            is Question.DrawFirst -> step.player == state.current && step.player in state.alive
+            is Question.PutBack -> step.player == state.current && step.player in state.alive
             is Question.PlayCards -> step.player == state.current && step.player in state.alive
             is Question.DiscardExtra -> step.player == state.current && step.player in state.alive
             is Question.TakeFromMarket -> step.player in state.alive
             // Whoever is responsible may have left in the meantime.
-            is Question.SaveLife -> step.player in state.alive && (step.by == null || step.by in state.players.indices)
+            is Question.SaveLife -> step.player in state.alive && (step.by == null || step.by in state.players.indices) &&
+                step.lost in 1..BOMB_DAMAGE
             else -> true
         }
     }

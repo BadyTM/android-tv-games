@@ -205,6 +205,8 @@ Approved:
 | Two characters act at once                                      | Clockwise from the player on turn                                                                                                                                           |
 | A player has to leave                                           | From the pause menu, with a second confirmation. They are out as if by the Bomb, with nobody responsible and the role shown                                                                    |
 | Somebody thinks for too long                                    | No time limit. The TV shows who the game waits for                                                                                                                          |
+| Crow Abernathy is out himself                                   | His cards are discarded as usual                                                                                                                                            |
+| Penny Ledger leaves while looking at the cards                  | All three go back on top of the deck in the same order                                                                                                                      |
 | No characters yet (phases 1 to 3)                               | Everybody has 4 lives, the Marshal 5                                                                                                                                        |
 | When the discard pile is shuffled                               | Only when a card is needed and the deck is empty                                                                                                                            |
 | What a flip without a card means                                | The bomb does not explode and goes on, Handcuffs take the turn, the trough does not help                                                                                    |
@@ -280,6 +282,7 @@ The same way helps when the address of the TV changes, because the browser then 
   A tap opens a card with its full text, possible targets and the Play button, so nothing is played by mistake.
 - A card that cannot be played is dimmed and says why. The server refuses it too.
 - The areas of the page have fixed places. Only what has changed is redrawn.
+- The own power is always in sight. A tap on it lists the characters of all players.
 - The role is shown only while the button is held.
 - A new question ignores taps for a moment, so that a double tap does not answer it too.
 - The last drawn, taken or lost cards are named only to those who may know them. After a restart they are not named again.
@@ -288,6 +291,8 @@ The same way helps when the address of the TV changes, because the browser then 
 
 - In the middle is what is going on, whom the game waits for and the last three things that happened.
   Market Day shows its cards there.
+- Every player has the name of their character, and a few words about the power where there is room for it.
+  With 7 players only the name fits, the phones explain the rest.
 - When the game is over, the table stays with all roles and winners. OK or Back opens the seats for a new game.
 
 ## Saving
@@ -367,7 +372,7 @@ Small ones. After each one stop and tell Mirek what to try.
 
 ### Phase 4: characters, first half
 
-- [ ] Quinn, Sorrel, Finn, Marigold, Tilly, Ezra, Bellamy, Crow, Penny: no new questions in the middle of others' turns
+- [x] Quinn, Sorrel, Finn, Marigold, Tilly, Ezra, Bellamy, Crow, Penny: no new questions in the middle of others' turns
 
 **Check:** a game where every power was used.
 

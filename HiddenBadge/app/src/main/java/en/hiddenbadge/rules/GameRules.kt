@@ -1,7 +1,5 @@
 package en.hiddenbadge.rules
 
-/** Lives of everybody until characters come. */
-const val BASE_LIVES = 4
 const val BOMB_DAMAGE = 3
 
 /** The state after an action and what happened on the way to it. */
@@ -12,9 +10,10 @@ class GameRules(private val chance: Chance) {
 
     fun newGame(playerCount: Int): Outcome {
         var deck = chance.shuffle(ALL_CARDS)
-        val players = chance.shuffle(Role.forPlayers(playerCount)).map { role ->
-            val lives = BASE_LIVES + if (role == Role.MARSHAL) 1 else 0
-            PlayerState(role, lives, hand = deck.take(lives)).also { deck = deck.drop(lives) }
+        val roles = chance.shuffle(Role.forPlayers(playerCount))
+        val players = roles.zip(chance.shuffle(Character.entries)) { role, character ->
+            val lives = character.lives + if (role == Role.MARSHAL) 1 else 0
+            PlayerState(role, lives, hand = deck.take(lives), character = character).also { deck = deck.drop(lives) }
         }
         val marshal = players.indexOfFirst { it.role == Role.MARSHAL }
         return Resolver(GameState(players, marshal, deck), chance).start()
@@ -26,6 +25,9 @@ class GameRules(private val chance: Chance) {
         val hand = state.players[player].hand
         fun answerWith(kind: CardKind) = hand.filter { it.kind == kind }.map(Action::Choose) + Action.Pass
         return when (question) {
+            is Question.DrawFirst ->
+                state.othersFrom(player).filter { state.players[it].hand.isNotEmpty() }.map(Action::DrawFrom) + Action.Pass
+            is Question.PutBack -> state.peeked.map(Action::Choose)
             is Question.PlayCards -> hand.flatMap { playsOf(state, player, it) } + Action.Pass
             is Question.DiscardExtra -> hand.map(Action::Choose)
             is Question.DodgeShot -> answerWith(CardKind.DODGE)
@@ -42,7 +44,7 @@ class GameRules(private val chance: Chance) {
             when (it) {
                 is Action.Play -> it.card
                 is Action.Choose -> it.card
-                Action.Pass -> null
+                is Action.DrawFrom, Action.Pass -> null
             }
         }
         return (state.players[player].hand - usable.toSet()).associateWith { card ->
@@ -75,7 +77,8 @@ class GameRules(private val chance: Chance) {
     }
 
     private fun mayFire(state: GameState, player: Int): Boolean =
-        state.firesPlayed == 0 || state.players[player].has(CardKind.TWIN_PISTOLS)
+        state.firesPlayed == 0 ||
+            state.players[player].run { has(CardKind.TWIN_PISTOLS) || character == Character.QUICKDRAW_QUINN }
 
     private fun playsOf(state: GameState, player: Int, card: Card): List<Action.Play> {
         val me = state.players[player]

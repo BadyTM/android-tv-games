@@ -28,6 +28,10 @@ class SavedGameTest {
         assertContinues(TestGame(hand(DUEL), hand(FIRE)).play(DUEL, 1), Question.AnswerDuel::class.java)
         assertContinues(TestGame(hand(MARKET_DAY)).play(MARKET_DAY), Question.TakeFromMarket::class.java)
         assertContinues(TestGame(hand(FIRE), weak).play(FIRE, 1).pass(), Question.SaveLife::class.java)
+        val doc = TestPlayer(character = Character.DOC_MARIGOLD)
+        assertContinues(TestGame(hand(FIRE), doc).pass(), Question.DrawFirst::class.java)
+        val penny = TestPlayer(character = Character.PENNY_LEDGER)
+        assertContinues(TestGame(TestPlayer(), penny).pass(), Question.PutBack::class.java)
         assertContinues(
             TestGame(TestPlayer(List(3) { FIRE }, lives = 1)).pass(),
             Question.DiscardExtra::class.java,
@@ -44,7 +48,7 @@ class SavedGameTest {
             assertNotEquals("The test changed nothing", valid, text)
             assertNull(text, SavedGame.decode(text))
         }
-        listOf("", "nonsense", ";;;;;;;;", "$valid;", valid.replaceFirst("1;", "2;")).forEach(::assertDamaged)
+        listOf("", "nonsense", ";;;;;;;;", "$valid;", valid.replaceFirst("2;", "1;")).forEach(::assertDamaged)
         for (length in valid.indices) assertNull(SavedGame.decode(valid.take(length)))
         val parts = valid.split(";")
         fun with(index: Int, text: String) = parts.toMutableList().also { it[index] = text }.joinToString(";")
@@ -60,6 +64,17 @@ class SavedGameTest {
             valid.replace(":false:", ":no:"), valid.replace("MARSHAL:5:4", "MARSHAL:5:0"),
             valid.replace("MARSHAL:5:4", "MARSHAL:5:6"), valid.replace("MARSHAL:5:4:false", "MARSHAL:5:0:true"),
         ).forEach(::assertDamaged)
+    }
+
+    @Test
+    fun `impossible characters are ignored`() {
+        val twins = TestPlayer(character = Character.OLD_EZRA)
+        assertNull(SavedGame.decode(SavedGame.encode(TestGame(twins, twins).state)))
+        val valid = SavedGame.encode(TestGame(twins).state)
+        assertNull(SavedGame.decode(valid.replace("OLD_EZRA", "NOBODY")))
+        val state = TestGame().state
+        // Cards that Penny Ledger looks at make no sense without the question.
+        assertNull(SavedGame.decode(SavedGame.encode(state.copy(deck = state.deck.drop(3), peeked = state.deck.take(3)))))
     }
 
     @Test

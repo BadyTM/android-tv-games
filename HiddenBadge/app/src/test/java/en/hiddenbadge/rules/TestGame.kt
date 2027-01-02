@@ -19,6 +19,7 @@ class TestPlayer(
     val table: List<CardKind> = emptyList(),
     val lives: Int = 4,
     val isOut: Boolean = false,
+    val character: Character? = null,
 )
 
 fun hand(vararg kinds: CardKind) = TestPlayer(kinds.asList())
@@ -70,6 +71,7 @@ class TestGame(
                 hand = take(given.hand),
                 table = take(given.table),
                 isOut = given.isOut,
+                character = given.character,
             )
         }
         val used = seats.flatMap { it.hand + it.table } + top
@@ -118,7 +120,7 @@ class TestGame(
     }
 }
 
-fun GameState.allCards(): List<Card> = deck + discard + market + players.flatMap { it.hand + it.table }
+fun GameState.allCards(): List<Card> = deck + discard + market + peeked + players.flatMap { it.hand + it.table }
 
 fun assertAllCards(state: GameState) {
     assertEquals(80, state.allCards().size)
@@ -128,7 +130,8 @@ fun assertAllCards(state: GameState) {
 /** The same game for [viewer], with everything that they cannot know changed at random. */
 fun withOtherSecrets(state: GameState, viewer: Int?, random: Random): GameState {
     val strangers = state.players.indices.filter { it != viewer }
-    val cards = (state.deck + strangers.flatMap { state.players[it].hand }).shuffled(random).toMutableList()
+    val isPeeking = viewer == state.current
+    val cards = (state.deck + (if (isPeeking) emptyList() else state.peeked) + strangers.flatMap { state.players[it].hand }).shuffled(random).toMutableList()
     val hidden = strangers.filter { !state.players[it].isOut && state.players[it].role != Role.MARSHAL }
     val roles = hidden.map { state.players[it].role }.shuffled(random).toMutableList()
     // Only the top of the discard pile is shown.
@@ -138,5 +141,6 @@ fun withOtherSecrets(state: GameState, viewer: Int?, random: Random): GameState 
         val hand = List(player.hand.size) { cards.removeAt(0) }
         player.copy(hand = hand, role = if (seat in hidden) roles.removeAt(0) else player.role)
     }
-    return state.copy(players = players, deck = cards, discard = discard)
+    val peeked = if (isPeeking) state.peeked else List(state.peeked.size) { cards.removeAt(0) }
+    return state.copy(players = players, deck = cards, peeked = peeked, discard = discard)
 }

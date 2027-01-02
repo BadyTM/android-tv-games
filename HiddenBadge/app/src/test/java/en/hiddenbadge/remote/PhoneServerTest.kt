@@ -395,7 +395,7 @@ class PhoneServerTest {
             }
             val end = table.state(stranger)
             assertTrue(end, Regex(""""winner":"(LAW|BANDITS|DRIFTER)"""").containsMatchIn(end))
-            assertEquals(count, Regex("""\{"role":"[A-Z]+"""").findAll(end).count())
+            assertEquals(count, Regex(""""character":"[A-Z_]+","role":"[A-Z]+"""").findAll(end).count())
         }
     }
 

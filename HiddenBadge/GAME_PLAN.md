@@ -261,6 +261,8 @@ the traffic of the home Wi-Fi could read it.
 4. The seat is bound to the new phone. The old one loses it at once, its cards disappear from the
    screen and it says what happened. The TV tells everybody that Anna has moved.
 
+While the game is paused, the phones show no cards. After a restart somebody has to pick Continue on the TV first.
+
 Only a request with the matching code can be confirmed, one for each phone, and it ends after 2 minutes.
 The same way helps when the address of the TV changes, because the browser then forgets the id.
 
@@ -293,19 +295,19 @@ Copied 1:1 with tests. Only the changes below are expected. When something else 
 | --------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `remote/QrCode`, `QrCodeTest`           | 1:1                                                                                               | Package                                                                                                                                                                                                                     |
 | `ui/PlayerName`                         | 1:1                                                                                               | Package. It has no test of its own in Ludo                                                                                                                                                                                  |
-| `NameDialog`                            | 1:1                                                                                               | Package                                                                                                                                                                                                                     |
+| `NameDialog`                            | 1:1                                                                                               | Not copied. Everybody types the name on their own phone                                                                                                                                                                     |
 | `HttpRequest` in `PhoneServer`          | 1:1                                                                                               | Package, header `X-HiddenBadge`                                                                                                                                                                                             |
-| `remote/PhoneServer`, `PhoneServerTest` | Socket, threads, waiting requests, checks of the address stay                                     | State for each phone instead of one, a version for each phone, number of the decision instead of the game version, seats and requests to move. Without `PieceColor`, `/color` and left and right. Port 8081 instead of 8080 |
-| `remote/PhoneRoster`, `PhoneRosterTest` | Before the game                                                                                   | 7 players instead of `PLAYER_COUNTS`, no `REST`. During a game seats are locked and saved                                                                                                                                   |
+| `remote/PhoneServer`, `PhoneServerTest` | Socket, threads, waiting requests, checks of the address stay                                     | State for each phone instead of one, a version for each phone, number of the decision instead of the game version, seats and requests to move. Without `PieceColor`, `/color` and left and right. Port 8081 instead of 8080. One `onChange` instead of a callback for each action. Choices in the game come in phase 3 |
+| `remote/PhoneRoster`, `PhoneRosterTest` | Before the game                                                                                   | 7 players instead of `PLAYER_COUNTS`, no `REST`. During a game seats are locked and saved. Also has the names, the requests to move and a lock, because more threads use it                                                 |
 | `remote/PhoneState`                     | Only `quote()`                                                                                    | The rest is written again as public and private views                                                                                                                                                                       |
 | `res/raw/phone.html`                    | `request()`, `listen()`, id, `escape()`, waking up after unlocking, redrawing only changes, names | Own screens. Keys in the storage start with `hiddenbadge-`                                                                                                                                                                  |
 | `ui/SoundPlayer`                        | Loading and playing                                                                               | Own sounds                                                                                                                                                                                                                  |
 | `ui/GameView`                           | Screensaver, drawing of the QR code, menu, text that fits, animation tick                         | Drawing of the table is new                                                                                                                                                                                                 |
 | `ui/GameAnimation`                      | The idea: pure Kotlin, can be skipped                                                             | New content                                                                                                                                                                                                                 |
 | `ui/GameSession`                        | The idea of menus                                                                                 | New content, setup is for 4 to 7 players, no colors                                                                                                                                                                         |
-| `MainActivity`                          | Starting and stopping the server, Back, lifecycle                                                 | Every result goes to one phone. Phones are always on, without a setting                                                                                                                                                     |
+| `MainActivity`                          | Starting and stopping the server, Back, lifecycle                                                 | Every result goes to one phone. Phones are always on, without a setting. Looks every 5 seconds for phones that went away                                                                                                    |
 | `GameStorage`, `rules/SavedGame`        | The idea: text in `SharedPreferences`, damaged data are ignored                                   | New content                                                                                                                                                                                                                 |
-| Gradle files, wrapper, manifest, themes | 1:1                                                                                               | Names, package, icon, banner. The internet permission comes with the server in phase 2                                                                                                                                                                                                |
+| Gradle files, wrapper, manifest, themes | 1:1                                                                                               | Names, package, icon, banner                                                                                                                                                                                                                                                          |
 
 Reasons that are easy to forget:
 
@@ -337,11 +339,11 @@ Small ones. After each one stop and tell Mirek what to try.
 
 ### Phase 2: phones with a private state
 
-- [ ] Server, roster, QR code and page copied and changed
-- [ ] Seats, names, ready, start with 4 to 7 phones
-- [ ] Each phone shows its own hand and role, the TV shows public things in plain boxes
-- [ ] Return after locking, reloading and restarting the game, moving to another phone
-- [ ] Tests of the real answers of the server: no foreign card, role or id for any phone
+- [x] Server, roster, QR code and page copied and changed
+- [x] Seats, names, ready, start with 4 to 7 phones
+- [x] Each phone shows its own hand and role, the TV shows public things in plain boxes
+- [x] Return after locking, reloading and restarting the game, moving to another phone
+- [x] Tests of the real answers of the server: no foreign card, role or id for any phone
 
 **Check:** four phones, each sees only its own cards. Lock one, reload one, move one.
 

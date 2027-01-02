@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#FF1E2340</color>
+    <color name="panel">#FF2A3259</color>
+    <color name="panel_active">#FF3D4777</color>
     <color name="card">#FFFFF1DC</color>
+    <color name="text">#FFFFF1DC</color>
+    <color name="text_dim">#FFC9D1F2</color>
+    <color name="ink">#FF1E2440</color>
     <color name="highlight">#FFFFB347</color>
+    <color name="waiting">#FF6BE0CC</color>
+    <color name="life">#FFFF7A59</color>
 </resources>

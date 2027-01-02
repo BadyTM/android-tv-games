@@ -96,21 +96,6 @@ class RandomGamesTest {
         }
     }
 
-    private fun withOtherSecrets(state: GameState, viewer: Int?, random: Random): GameState {
-        val strangers = state.players.indices.filter { it != viewer }
-        val cards = (state.deck + strangers.flatMap { state.players[it].hand }).shuffled(random).toMutableList()
-        val hidden = strangers.filter { !state.players[it].isOut && state.players[it].role != Role.MARSHAL }
-        val roles = hidden.map { state.players[it].role }.shuffled(random).toMutableList()
-        // Only the top of the discard pile is shown.
-        val discard = state.discard.dropLast(1).shuffled(random) + state.discard.takeLast(1)
-        val players = state.players.mapIndexed { seat, player ->
-            if (seat == viewer) return@mapIndexed player
-            val hand = List(player.hand.size) { cards.removeAt(0) }
-            player.copy(hand = hand, role = if (seat in hidden) roles.removeAt(0) else player.role)
-        }
-        return state.copy(players = players, deck = cards, discard = discard)
-    }
-
     private fun assertValid(state: GameState) {
         assertAllCards(state)
         for (player in state.players) {

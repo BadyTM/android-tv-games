@@ -1,4 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hidden Badge</string>
+
+    <string name="player_number">Player %1$d</string>
+    <string name="seat_free">Free seat</string>
+    <string name="seat_ready">Ready</string>
+    <string name="seat_not_ready">Not ready</string>
+    <string name="lobby_hint">Starts when every seat is ready</string>
+
+    <string name="menu_continue">Continue</string>
+    <string name="menu_new_game">New game</string>
+    <string name="menu_players">Players: %1$d</string>
+    <string name="menu_main">Main menu</string>
+    <string name="menu_quit">Quit</string>
+    <string name="menu_back">Back</string>
+    <string name="menu_paused">Paused</string>
+    <string name="menu_move">Move %1$s to phone %2$d</string>
+    <string name="confirm_title">Move %1$s to phone %2$d?</string>
+    <string name="confirm_hint">The old phone will lose the cards</string>
+
+    <string name="phone_hint">Scan with your phone</string>
+    <string name="phone_no_network">No Wi-Fi for phones</string>
+    <string name="move_note">Phone %1$d wants to be %2$s. Press Back to open the menu</string>
+    <string name="moved_note">%1$s is on another phone now</string>
+
+    <string name="table_turn">%1$s is on turn</string>
+    <string name="table_waiting">Waiting for %1$s</string>
+    <string name="table_deck">Deck %1$d</string>
+    <string name="table_discard">Discard %1$d</string>
+    <string name="box_turn">Turn</string>
+    <string name="box_waiting">Waiting</string>
+    <string name="box_cards">Cards %1$d</string>
+    <string name="box_reach">Reach %1$d</string>
+    <string name="box_distance">Distance %1$d</string>
+    <string name="box_out">Out of the game</string>
+
+    <string name="role_marshal">Marshal</string>
+    <string name="role_ranger">Ranger</string>
+    <string name="role_bandit">Bandit</string>
+    <string name="role_drifter">Drifter</string>
 </resources>

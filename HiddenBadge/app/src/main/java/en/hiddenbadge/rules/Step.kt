@@ -1,0 +1,59 @@
+package en.hiddenbadge.rules
+
+/**
+ * One thing that is still to happen, see [GameState.agenda]. Players are numbers of their seats.
+ *
+ * [player] is whom the step is about, null when it belongs to the turn as a whole.
+ */
+sealed interface Step {
+    val player: Int? get() = null
+
+    data object CheckBomb : Step
+    data object CheckHandcuffs : Step
+    data object Draw : Step
+    data object CloseMarket : Step
+    data object NextTurn : Step
+
+    /** A Fire card or Crossfire reaches [player]. The Water Trough comes before the question. */
+    data class Shot(override val player: Int, val by: Int, val kind: CardKind) : Step
+}
+
+/**
+ * An open decision. The game waits while one is on top of the agenda.
+ *
+ * It holds only what everybody may know, so it must never depend on the cards in a hand.
+ */
+sealed interface Question : Step {
+    override val player: Int
+
+    data class PlayCards(override val player: Int) : Question
+
+    /** Too many cards at the end of the turn. Asked again after each discarded card. */
+    data class DiscardExtra(override val player: Int) : Question
+
+    /** [kind] is Fire or Crossfire. */
+    data class DodgeShot(override val player: Int, val by: Int, val kind: CardKind) : Question
+    data class AnswerAmbush(override val player: Int, val by: Int) : Question
+    data class AnswerDuel(override val player: Int, val opponent: Int, val startedBy: Int) : Question
+    data class TakeFromMarket(override val player: Int) : Question
+
+    /** The last life is lost. [by] is who is responsible, if anybody. Asked again after each Cola. */
+    data class SaveLife(override val player: Int, val by: Int?) : Question
+}
+
+/** An answer to a [Question]. */
+sealed interface Action {
+    /**
+     * Plays a card in one's own turn.
+     *
+     * @property loot for Pickpocket and Sabotage a card on the table of [target], or null for
+     * a random one from the hand
+     */
+    data class Play(val card: Card, val target: Int? = null, val loot: Card? = null) : Action
+
+    /** Discards a card from the hand as an answer, or takes one from the market. */
+    data class Choose(val card: Card) : Action
+
+    /** Ends the turn, or gives up: takes the hit, loses the Duel, does not save the last life. */
+    data object Pass : Action
+}

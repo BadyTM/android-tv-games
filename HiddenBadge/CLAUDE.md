@@ -4,7 +4,7 @@ Western card game with secret roles for 4 to 7 players. The TV is the shared
 table, every player plays on their own phone. Shared TV and environment rules
 are in `../CLAUDE.md`. Rules of the game, privacy and phases are in `GAME_PLAN.md`.
 
-**State: only planned, there is no code yet.** The structure below is the target.
+**State: phase 1 done, only `rules/` and an empty screen.** The rest of the structure below is the target.
 
 ## Exceptions from the shared rules
 - The remote controls only the menu, settings, pause and moving a player to
@@ -49,7 +49,7 @@ Until the shared module exists, copied files stay as close to Ludo as possible.
 Every difference is written down in `GAME_PLAN.md`. Don't change Ludo from here.
 
 ## Commands
-Once the project exists, from this folder (in PowerShell use `.\gradlew`):
+Run from this folder (in PowerShell use `.\gradlew`):
 - Tests: `./gradlew testDebugUnitTest`
 - Debug APK: `./gradlew assembleDebug`
 - Install to the running emulator: `./gradlew installDebug`. To the stick only when Mirek asks.

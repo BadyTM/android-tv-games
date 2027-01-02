@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 160x90 dp is the 320x180 px TV banner at xhdpi. A plain star until phase 6. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="@color/background"
+        android:pathData="M0,0h320v180h-320z" />
+    <group
+        android:scaleX="2"
+        android:scaleY="2"
+        android:translateX="52"
+        android:translateY="-18">
+        <path
+            android:fillColor="@color/highlight"
+            android:pathData="M54,30L60.5,45.1L76.8,46.6L64.5,57.4L68.1,73.4L54,65L39.9,73.4L43.5,57.4L31.2,46.6L47.5,45.1Z" />
+    </group>
+</vector>

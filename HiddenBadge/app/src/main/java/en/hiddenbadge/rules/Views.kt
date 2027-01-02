@@ -1,0 +1,116 @@
+package en.hiddenbadge.rules
+
+/**
+ * What everybody sees of one player.
+ *
+ * @property role null while it is secret, which ends when the player is out or the game is over
+ * @property distance from the player on turn, null for that player and for those who are out
+ */
+data class PublicPlayer(
+    val role: Role?,
+    val lives: Int,
+    val maxLives: Int,
+    val handCount: Int,
+    val table: List<Card>,
+    val reach: Int,
+    val distance: Int?,
+    val isOut: Boolean,
+)
+
+/** The card that the open decision is about. */
+data class CardInPlay(val kind: CardKind, val by: Int, val target: Int?)
+
+/**
+ * What the TV draws and every phone gets. Contains nothing secret.
+ *
+ * @property waitingFor players who have an open decision, nothing more about it
+ * @property winners players who have won, also those who are out
+ */
+data class PublicView(
+    val players: List<PublicPlayer>,
+    val current: Int,
+    val waitingFor: List<Int>,
+    val inPlay: CardInPlay?,
+    val deckCount: Int,
+    val discardCount: Int,
+    val discardTop: Card?,
+    val market: List<Card>,
+    val winner: Side?,
+    val winners: List<Int>,
+)
+
+/**
+ * What one player may know on top of [PublicView].
+ *
+ * @property question the open decision of this player, null when the game waits for somebody else
+ * @property questionNumber has to be sent back with the answer, null without a question
+ * @property distances how far this player sees the others, by seat. Null for those who are out and for oneself
+ * @property missingLives how many lives are needed to stay in the game, zero when none
+ */
+data class PlayerView(
+    val player: Int,
+    val role: Role,
+    val hand: List<Card>,
+    val question: Question?,
+    val questionNumber: Int?,
+    val actions: List<Action>,
+    val distances: List<Int?>,
+    val missingLives: Int,
+)
+
+fun GameState.publicView(): PublicView {
+    val distances = distancesFrom(current)
+    return PublicView(
+        players = players.mapIndexed { seat, it ->
+            PublicPlayer(
+                role = it.role.takeIf { _ -> it.role == Role.MARSHAL || it.isOut || winner != null },
+                lives = maxOf(0, it.lives),
+                maxLives = it.maxLives,
+                handCount = it.hand.size,
+                table = it.table,
+                reach = it.reach,
+                distance = distances[seat],
+                isOut = it.isOut,
+            )
+        },
+        current = current,
+        waitingFor = questions.map { it.player },
+        inPlay = questions.firstOrNull()?.let(::cardInPlay),
+        deckCount = deck.size,
+        discardCount = discard.size,
+        discardTop = discard.lastOrNull(),
+        market = market,
+        winner = winner,
+        winners = players.indices.filter { winner != null && players[it].role.side == winner },
+    )
+}
+
+fun GameRules.playerView(state: GameState, player: Int): PlayerView {
+    val question = state.questions.find { it.player == player }
+    val me = state.players[player]
+    return PlayerView(
+        player = player,
+        role = me.role,
+        hand = me.hand,
+        question = question,
+        questionNumber = question?.let { state.questionNumber },
+        actions = legalActions(state, player),
+        distances = state.distancesFrom(player),
+        missingLives = if (question is Question.SaveLife) 1 - me.lives else 0,
+    )
+}
+
+private fun GameState.distancesFrom(player: Int): List<Int?> = players.indices.map { other ->
+    if (other == player || players[player].isOut || players[other].isOut) null else distance(player, other)
+}
+
+private fun GameState.cardInPlay(question: Question): CardInPlay? = when (question) {
+    is Question.DodgeShot -> CardInPlay(question.kind, question.by, question.player)
+    is Question.AnswerAmbush -> CardInPlay(CardKind.AMBUSH, question.by, question.player)
+    is Question.AnswerDuel -> {
+        val challenged = if (question.player == question.startedBy) question.opponent else question.player
+        CardInPlay(CardKind.DUEL, question.startedBy, challenged)
+    }
+    is Question.TakeFromMarket -> CardInPlay(CardKind.MARKET_DAY, current, null)
+    is Question.PlayCards, is Question.DiscardExtra, is Question.SaveLife -> null
+}

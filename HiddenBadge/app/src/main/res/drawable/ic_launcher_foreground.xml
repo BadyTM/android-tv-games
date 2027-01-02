@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain star until phase 6. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/highlight"
+        android:pathData="M54,30L60.5,45.1L76.8,46.6L64.5,57.4L68.1,73.4L54,65L39.9,73.4L43.5,57.4L31.2,46.6L47.5,45.1Z" />
+</vector>

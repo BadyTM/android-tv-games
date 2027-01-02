@@ -205,6 +205,13 @@ Approved:
 | Two characters act at once                                      | Clockwise from the player on turn                                                                                                                                           |
 | A player has to leave                                           | From the pause menu, with a second confirmation. They are out as if by the Bomb, with nobody responsible and the role shown                                                                    |
 | Somebody thinks for too long                                    | No time limit. The TV shows who the game waits for                                                                                                                          |
+| No characters yet (phases 1 to 3)                               | Everybody has 4 lives, the Marshal 5                                                                                                                                        |
+| When the discard pile is shuffled                               | Only when a card is needed and the deck is empty                                                                                                                            |
+| What a flip without a card means                                | The bomb does not explode and goes on, Handcuffs take the turn, the trough does not help                                                                                    |
+| A weapon with the same name as the old one                      | Can be played, it replaces the old one                                                                                                                                      |
+| Handcuffs on oneself                                            | Not offered                                                                                                                                                                 |
+| Losing the last life with no cards in the hand                  | Asked as well, only two players left skip the question                                                                                                                      |
+| The player on turn leaves while their card is being played      | The card stops. Somebody who is just losing the last life can still be saved. The rest of Market Day is discarded                                                           |
 
 ## Privacy
 
@@ -298,7 +305,7 @@ Copied 1:1 with tests. Only the changes below are expected. When something else 
 | `ui/GameSession`                        | The idea of menus                                                                                 | New content, setup is for 4 to 7 players, no colors                                                                                                                                                                         |
 | `MainActivity`                          | Starting and stopping the server, Back, lifecycle                                                 | Every result goes to one phone. Phones are always on, without a setting                                                                                                                                                     |
 | `GameStorage`, `rules/SavedGame`        | The idea: text in `SharedPreferences`, damaged data are ignored                                   | New content                                                                                                                                                                                                                 |
-| Gradle files, wrapper, manifest, themes | 1:1                                                                                               | Names, package, icon, banner                                                                                                                                                                                                |
+| Gradle files, wrapper, manifest, themes | 1:1                                                                                               | Names, package, icon, banner. The internet permission comes with the server in phase 2                                                                                                                                                                                                |
 
 Reasons that are easy to forget:
 
@@ -319,12 +326,12 @@ Small ones. After each one stop and tell Mirek what to try.
 
 ### Phase 1: rules without characters
 
-- [ ] Gradle project copied from Ludo, empty screen on the TV
-- [ ] Deck, setup, turn, distance and equipment
-- [ ] Open decisions: Dodge, Crossfire, Ambush, Duel, Market Day, last life
-- [ ] Being out, rewards, end of the game, saving as text
-- [ ] Public and private views with tests that nothing leaks
-- [ ] Thousands of random games played in a test: each ends, and always has 80 cards
+- [x] Gradle project copied from Ludo, empty screen on the TV
+- [x] Deck, setup, turn, distance and equipment
+- [x] Open decisions: Dodge, Crossfire, Ambush, Duel, Market Day, last life
+- [x] Being out, rewards, end of the game, saving as text
+- [x] Public and private views with tests that nothing leaks
+- [x] Thousands of random games played in a test: each ends, and always has 80 cards
 
 **Check:** tests pass, the app starts with an empty table.
 

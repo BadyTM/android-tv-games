@@ -1,10 +1,13 @@
 package en.hiddenbadge.ui
 
 import en.hiddenbadge.remote.PhoneRoster
+import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.GameRules
 import en.hiddenbadge.rules.RandomChance
+import en.hiddenbadge.rules.SavedGame
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -125,6 +128,7 @@ class GameSessionTest {
         everybodyReady()
         session.back()
         session.menuDown()
+        session.menuDown()
         assertEquals(MenuItem.MainMenu, session.menuItems[session.selectedMenuIndex])
         roster.requestMove("zora", 2)
         session.updatePhones()
@@ -162,5 +166,107 @@ class GameSessionTest {
         session.back()
         assertEquals(2, quits)
         assertNotNull(session.gameToSave)
+    }
+
+    /** Random legal answers until the game is over. */
+    private fun playToTheEnd(random: Random = Random(5)) {
+        while (true) {
+            val game = session.gameToSave ?: return
+            assertEquals("Can be saved after every action", game, SavedGame.decode(SavedGame.encode(game)))
+            val player = game.questions.single().player
+            val actions = session.privateViews.getValue(phones[player]).actions
+            assertTrue(session.act(phones[player], game.questionNumber, random.nextInt(actions.size)))
+            assertTrue(session.log.size <= 3)
+            assertTrue(session.log.none { it is GameEvent.Drew && it.cards != null })
+        }
+    }
+
+    @Test
+    fun `a finished game stays on the table until somebody wants a new one`() {
+        everybodyReady()
+        playToTheEnd()
+        assertNull("Nothing to save", session.gameToSave)
+        assertNull(session.menu)
+        assertNotNull(session.publicView?.winner)
+        assertTrue(session.publicView!!.players.all { it.role != null })
+        assertEquals(4, session.privateViews.size)
+        session.ok()
+        assertEquals(Menu.LOBBY, session.menu)
+        assertNull(session.publicView)
+        session.back()
+        assertEquals("There is no game to go back to", 1, quits)
+    }
+
+    @Test
+    fun `a finished game is gone after leaving the TV app`() {
+        everybodyReady()
+        playToTheEnd()
+        session.showMainMenu()
+        assertEquals(Menu.LOBBY, session.menu)
+        everybodyReady()
+        assertNotNull(session.gameToSave)
+    }
+
+    @Test
+    fun `a player leaves only after a second confirmation`() {
+        everybodyReady()
+        session.back()
+        session.menuDown()
+        session.ok()
+        assertEquals(Menu.LEAVE, session.menu)
+        assertEquals(listOf(MenuItem.Back) + (1..4).map(MenuItem::Leave), session.menuItems)
+        val leaver = session.publicView!!.players.indexOfFirst { it.role == null }
+        repeat(leaver + 1) { session.menuDown() }
+        session.ok()
+        assertEquals(Menu.CONFIRM, session.menu)
+        session.updatePhones()
+        assertEquals("Phones do not close the question", Menu.CONFIRM, session.menu)
+        session.ok()
+        assertEquals("Back is the default", Menu.PAUSE, session.menu)
+        assertFalse(session.publicView!!.players[leaver].isOut)
+
+        session.menuDown()
+        session.ok()
+        repeat(leaver + 1) { session.menuDown() }
+        session.ok()
+        session.menuDown()
+        session.ok()
+        assertNull(session.menu)
+        assertTrue(session.publicView!!.players[leaver].isOut)
+        assertNotNull(session.publicView!!.players[leaver].role)
+        assertEquals("The phone keeps the seat", 4, session.privateViews.size)
+        assertTrue(session.log.any { it is GameEvent.WentOut })
+        session.back()
+        session.menuDown()
+        session.ok()
+        assertEquals("Who is out cannot leave again", 4, session.menuItems.size)
+    }
+
+    @Test
+    fun `the game ends when the Marshal leaves`() {
+        everybodyReady()
+        val marshal = session.gameToSave!!.marshal
+        session.back()
+        session.menuDown()
+        session.ok()
+        repeat(marshal + 1) { session.menuDown() }
+        session.ok()
+        session.menuDown()
+        session.ok()
+        assertNotNull(session.publicView?.winner)
+        assertNull(session.gameToSave)
+    }
+
+    @Test
+    fun `drawn cards are told only to their player`() {
+        everybodyReady()
+        val game = session.gameToSave!!
+        for (player in 0..3) {
+            val drew = session.newsFor(player).filterIsInstance<GameEvent.Drew>()
+            assertEquals(if (player == game.current) 1 else 0, drew.size)
+            assertTrue(drew.all { it.cards == game.players[player].hand.takeLast(2) })
+        }
+        session.act(phones[game.current], game.questionNumber, rules.legalActions(game, game.current).lastIndex)
+        assertTrue("Old news are gone", session.newsFor(game.current).isEmpty())
     }
 }

@@ -106,6 +106,14 @@ class RandomGamesTest {
             if (player.isOut) assertTrue(player.hand.isEmpty() && player.table.isEmpty())
         }
         if (state.winner == null) {
+            val rules = GameRules(FixedChance())
+            for (player in state.players.indices) {
+                val usable = rules.legalActions(state, player).mapNotNull { (it as? Action.Play)?.card ?: (it as? Action.Choose)?.card }
+                val refused = rules.refusals(state, player).keys
+                val isAsked = state.questions.single().player == player
+                // A card is either usable or says why not.
+                assertEquals(if (isAsked) state.players[player].hand.toSet() - usable.toSet() else emptySet<Card>(), refused)
+            }
             val question = state.questions.single()
             assertNotNull(state.alive.find { it == question.player })
             val losing = state.alive.filter { state.players[it].lives < 1 }

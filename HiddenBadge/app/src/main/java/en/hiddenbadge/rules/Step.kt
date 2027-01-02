@@ -41,6 +41,21 @@ sealed interface Question : Step {
     data class SaveLife(override val player: Int, val by: Int?) : Question
 }
 
+/** Why a card cannot be used in an open decision. */
+enum class Refusal {
+    /** The card does not fit the question, or it is a Dodge in one's own turn. */
+    NOT_AN_ANSWER,
+
+    /** The one Fire card of the turn was played. */
+    ALREADY_FIRED,
+
+    /** There is nobody it could be played on. */
+    NO_TARGET,
+
+    /** The same equipment is already on the table. */
+    ALREADY_HAS_IT,
+}
+
 /** An answer to a [Question]. */
 sealed interface Action {
     /**

@@ -1,10 +1,17 @@
 package en.hiddenbadge.remote
 
+import en.hiddenbadge.rules.CardKind
+import en.hiddenbadge.rules.FOUR_ROLES
+import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.GameRules
 import en.hiddenbadge.rules.GameState
 import en.hiddenbadge.rules.PLAYER_COUNTS
 import en.hiddenbadge.rules.RandomChance
 import en.hiddenbadge.rules.Role
+import en.hiddenbadge.rules.TestGame
+import en.hiddenbadge.rules.TestPlayer
+import en.hiddenbadge.rules.card
+import en.hiddenbadge.rules.hand
 import en.hiddenbadge.rules.withOtherSecrets
 import en.hiddenbadge.ui.GameSession
 import java.net.Socket
@@ -32,7 +39,12 @@ class PhoneServerTest {
     /** A server with a session behind it, connected like in the activity. */
     private inner class Table(val roster: PhoneRoster = PhoneRoster(), game: GameState? = null) {
         val session = GameSession(rules, roster, game) {}
-        val server = PhoneServer("<p>page</p>".toByteArray(), roster) { changes.incrementAndGet() }.also(servers::add)
+        val server = PhoneServer(
+            "<p>page</p>".toByteArray(),
+            roster,
+            onAct = { id, questionNumber, action -> session.act(id, questionNumber, action) },
+            onChange = { changes.incrementAndGet() },
+        ).also(servers::add)
         val port: Int
 
         init {
@@ -45,10 +57,7 @@ class PhoneServerTest {
 
         fun show() {
             session.updatePhones()
-            server.publish(
-                PhoneState.encodePublic(session),
-                session.privateViews.mapValues { PhoneState.encodePrivate(it.value) },
-            )
+            server.publish(PhoneState.encodePublic(session), PhoneState.encodePrivate(session))
         }
 
         fun sendRaw(line: String, headers: String): String = Socket("127.0.0.1", port).use {
@@ -111,6 +120,8 @@ class PhoneServerTest {
         assertStatus(400, table.send("POST /join?p=1&name=%zz", ids[0]))
         assertStatus(400, table.send("POST /ready", ids[0]))
         assertStatus(400, table.send("POST /move", ids[0]))
+        assertStatus(400, table.send("POST /act", ids[0]))
+        assertStatus(400, table.send("POST /act?n=1", ids[0]))
     }
 
     @Test
@@ -185,7 +196,9 @@ class PhoneServerTest {
         }
         restarted.session.ok()
         restarted.show()
-        assertEquals(before, ids.take(4).map { restarted.state(it).withoutVersion() })
+        // What somebody has just drawn is told only once, the cards themselves are in the hand.
+        fun String.withoutNews() = replace(Regex(""""news":\[.*?]}]"""), "\"news\":[]")
+        assertEquals(before.map { it.withoutNews() }, ids.take(4).map { restarted.state(it).withoutVersion() })
     }
 
     @Test
@@ -274,7 +287,7 @@ class PhoneServerTest {
         val version = table.state(ids[0]).version()
         val waiting = table.waitInBackground(ids[0])
         val public = PhoneState.encodePublic(table.session)
-        val own = table.session.privateViews.mapValues { PhoneState.encodePrivate(it.value) }
+        val own = PhoneState.encodePrivate(table.session)
         table.server.publish(public, own + (ids[1] to """{"role":"RANGER","hand":["BOMB"]}"""))
         assertEquals(null, waiting.poll(400, TimeUnit.MILLISECONDS))
         assertOk(table.send("POST /move?p=2", stranger))
@@ -322,5 +335,88 @@ class PhoneServerTest {
         assertEquals("Anna has her cards back", old.withoutVersion(), table.state(ids[0]).withoutVersion())
         assertTrue(table.state(stranger).endsWith("\"me\":null}"))
         assertNotEquals(old, table.state(stranger))
+    }
+
+    // Playing
+
+    private fun String.questionNumber() = substringAfter("\"question\":{\"number\":").substringBefore(",").toInt()
+
+    private fun String.actionCount() = Regex(""""card":(null|\d+),"take"""").findAll(this).count()
+
+    @Test
+    fun `only the phone that is asked can answer, and only once`() {
+        val table = Table()
+        table.everybodyReady(4)
+        val asked = table.session.publicView!!.waitingFor.single()
+        val question = table.state(ids[asked])
+        val number = question.questionNumber()
+        for (id in ids.take(4) + stranger) {
+            if (id == ids[asked]) continue
+            val answer = table.state(id)
+            if (id != stranger) assertTrue(answer, "\"question\":null,\"actions\":[]" in answer && "\"refusals\":[null,null" in answer)
+            assertStatus(409, table.send("POST /act?n=$number&a=0", id))
+        }
+        assertStatus(409, table.send("POST /act?n=${number - 1}&a=0", ids[asked]))
+        assertStatus(409, table.send("POST /act?n=$number&a=${question.actionCount()}", ids[asked]))
+        assertStatus(409, table.send("POST /act?n=$number&a=-1", ids[asked]))
+        assertOk(table.send("POST /act?n=$number&a=${question.actionCount() - 1}", ids[asked]))
+        assertStatus(409, table.send("POST /act?n=$number&a=0", ids[asked]))
+        table.session.back()
+        val next = table.session.gameToSave!!
+        assertStatus(409, table.send("POST /act?n=${next.questionNumber}&a=0", ids[next.questions.single().player]))
+    }
+
+    /** Whole games through the real answers of the server, checking in each step that they keep the secrets. */
+    @Test
+    fun `games can be played with phones only`() {
+        val random = Random(3)
+        for (count in PLAYER_COUNTS) {
+            val table = Table()
+            table.everybodyReady(count)
+            var steps = 0
+            while (table.session.gameToSave != null) {
+                assertTrue(steps++ < 20_000)
+                val game = table.session.gameToSave!!
+                val asked = game.questions.single().player
+                val state = table.state(ids[asked])
+                assertEquals(rules.legalActions(game, asked).size, state.actionCount())
+                assertOk(table.send("POST /act?n=${state.questionNumber()}&a=${random.nextInt(state.actionCount())}", ids[asked]))
+                table.show()
+                if (steps % 10 == 0 && table.session.gameToSave != null) {
+                    val others = ids.take(count) + stranger
+                    val viewer = others.random(random)
+                    val seat = ids.indexOf(viewer).takeIf { it in 0 until count }
+                    val now = table.session.gameToSave!!
+                    val answer = table.state(viewer)
+                    val secret = now.players.indices.filter { it != seat && !now.players[it].isOut && now.players[it].role != Role.MARSHAL }
+                    for (player in secret) assertEquals(null, table.session.publicView!!.players[player].role)
+                    assertEquals(if (seat == null) 0 else 1, Regex("\"hand\"").findAll(answer).count())
+                }
+            }
+            val end = table.state(stranger)
+            assertTrue(end, Regex(""""winner":"(LAW|BANDITS|DRIFTER)"""").containsMatchIn(end))
+            assertEquals(count, Regex("""\{"role":"[A-Z]+"""").findAll(end).count())
+        }
+    }
+
+    @Test
+    fun `a stolen card is named only to both players`() {
+        val stolen = card("H 9 DODGE")
+        val test = TestGame(hand(CardKind.PICKPOCKET), TestPlayer(), roles = FOUR_ROLES)
+        val state = test.state.copy(
+            deck = test.state.deck - stolen,
+            players = test.state.players.mapIndexed { seat, it -> if (seat == 1) it.copy(hand = listOf(stolen)) else it },
+        )
+        val table = tableWith(state)
+        val question = table.state(ids[0])
+        assertTrue(question, """{"card":0,"take":null,"target":2,"loot":null}""" in question)
+        assertOk(table.send("POST /act?n=${question.questionNumber()}&a=0", ids[0]))
+        table.show()
+        assertTrue(""""news":[{"type":"TOOK","who":2,"cards":["DODGE"]}]""" in table.state(ids[0]))
+        assertTrue(""""news":[{"type":"LOST","who":1,"cards":["DODGE"]}]""" in table.state(ids[1]))
+        for (id in listOf(ids[2], ids[3], stranger)) {
+            assertFalse("LOST" in table.state(id) || "TOOK" in table.state(id))
+        }
+        assertEquals(null, (table.session.log.last() as GameEvent.Stolen).card)
     }
 }

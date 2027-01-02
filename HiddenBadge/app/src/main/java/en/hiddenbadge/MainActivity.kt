@@ -13,6 +13,9 @@ import en.hiddenbadge.rules.RandomChance
 import en.hiddenbadge.ui.GameSession
 import en.hiddenbadge.ui.GameView
 import java.security.SecureRandom
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.random.asKotlinRandom
 
 class MainActivity : Activity() {
@@ -75,18 +78,22 @@ class MainActivity : Activity() {
     /** Called after every change on the TV. Saves it and sends each phone what belongs to it. */
     private fun showChanges() {
         storage.save(session, roster)
-        phoneServer?.publish(
-            PhoneState.encodePublic(session),
-            session.privateViews.mapValues { PhoneState.encodePrivate(it.value) },
-        )
+        phoneServer?.publish(PhoneState.encodePublic(session), PhoneState.encodePrivate(session))
     }
 
     private fun startPhoneServer(): PhoneServer {
         val page = resources.openRawResource(R.raw.phone).use { it.readBytes() }
         lateinit var server: PhoneServer
-        server = PhoneServer(page, roster) {
-            runOnUiThread { if (server === phoneServer) phonesChanged() }
-        }
+        server = PhoneServer(
+            page,
+            roster,
+            onAct = { id, questionNumber, action ->
+                waitForUi {
+                    (server === phoneServer && session.act(id, questionNumber, action)).also { if (it) phonesChanged() }
+                }
+            },
+            onChange = { runOnUiThread { if (server === phoneServer) phonesChanged() } },
+        )
         server.start { port ->
             val host = PhoneServer.localAddress()
             runOnUiThread {
@@ -96,6 +103,18 @@ class MainActivity : Activity() {
         return server
     }
 
+    /** Runs [action] on the UI thread, where the whole game lives. False when it cannot be done soon. */
+    private fun waitForUi(action: () -> Boolean): Boolean {
+        val task = FutureTask(action)
+        runOnUiThread(task)
+        return try {
+            task.get(ACT_TIME, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            // Once it has started, it must finish and the phone gets a new state.
+            !task.cancel(false)
+        }
+    }
+
     /** Only called before Android 13. Newer versions use the callback registered above. */
     @Suppress("OVERRIDE_DEPRECATION")
     @SuppressLint("GestureBackNavigation", "MissingSuperCall")
@@ -103,5 +122,8 @@ class MainActivity : Activity() {
 
     private companion object {
         const val CHECK_TIME = 5_000L
+
+        /** Shorter than the page waits for an answer. */
+        const val ACT_TIME = 2_000L
     }
 }

@@ -44,6 +44,7 @@ data class PublicView(
  *
  * @property question the open decision of this player, null when the game waits for somebody else
  * @property questionNumber has to be sent back with the answer, null without a question
+ * @property refusals why cards of the hand cannot be used in the open decision. Empty without one
  * @property distances how far this player sees the others, by seat. Null for those who are out and for oneself
  * @property missingLives how many lives are needed to stay in the game, zero when none
  */
@@ -54,6 +55,7 @@ data class PlayerView(
     val question: Question?,
     val questionNumber: Int?,
     val actions: List<Action>,
+    val refusals: Map<Card, Refusal>,
     val distances: List<Int?>,
     val missingLives: Int,
 )
@@ -95,6 +97,7 @@ fun GameRules.playerView(state: GameState, player: Int): PlayerView {
         question = question,
         questionNumber = question?.let { state.questionNumber },
         actions = legalActions(state, player),
+        refusals = refusals(state, player),
         distances = state.distancesFrom(player),
         missingLives = if (question is Question.SaveLife) 1 - me.lives else 0,
     )

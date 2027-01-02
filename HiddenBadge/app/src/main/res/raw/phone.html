@@ -40,14 +40,31 @@ button { border: 0; font: inherit; color: #FFF1DC; background: #3D4777; }
 }
 #list small { flex: none; font-size: 16px; font-weight: 400; }
 #list button:disabled { background: none; box-shadow: inset 0 0 0 2px #3D4777; color: #A9B2D6; }
+#news, #mine { margin: 0; font-size: 17px; color: #C9D1F2; text-align: center; }
 #hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-#hand div { min-height: 130px; padding: 14px; border-radius: 16px; background: #FFF1DC; color: #1E2440; }
-#hand b { display: block; margin-bottom: 8px; font-size: 20px; }
+#hand button {
+  display: flex; flex-direction: column; min-height: 176px; padding: 12px 14px; border-radius: 16px;
+  background: #FFF1DC; color: #1E2440; text-align: left;
+}
+#hand b { font-size: 20px; }
 #hand span { font-size: 16px; line-height: 1.3; }
-#buttons { display: flex; flex-direction: column; gap: 12px; margin-top: auto; }
-#buttons button { min-height: 66px; border-radius: 33px; font-size: 22px; font-weight: 700; }
+#hand .dim { background: #8B94B8; }
+svg { fill: none; stroke: #C2452D; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#hand svg { width: 52px; height: 52px; margin: 8px auto; flex: none; }
+.dim svg { stroke: #1E2440; }
+#card { display: flex; align-items: center; gap: 18px; min-height: 124px; padding: 16px 18px; border-radius: 20px; background: #FFF1DC; color: #1E2440; }
+#card svg { flex: none; width: 72px; height: 72px; }
+#card b { display: block; font-size: 24px; margin-bottom: 4px; }
+#card p { margin: 0; font-size: 17px; line-height: 1.35; }
+#card em { display: block; margin-top: 6px; font-style: normal; font-weight: 700; }
+#list h2 { margin: 4px 0 0; font-size: 18px; font-weight: 400; color: #C9D1F2; }
+#list .chosen { box-shadow: inset 0 0 0 3px #FFB347; }
+/* Always in reach of a thumb, also under many cards. */
+#buttons { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 12px; margin-top: auto; padding: 10px 0; background: #1E2340; }
+#buttons button { min-height: 62px; border-radius: 31px; font-size: 22px; font-weight: 700; }
+#buttons button:disabled { background: none; box-shadow: inset 0 0 0 2px #3D4777; color: #A9B2D6; }
 #ok { background: #FFB347; color: #1E2440; }
-.ready #ok { background: #3D4777; color: #FFF1DC; }
+.quiet #ok { background: #3D4777; color: #FFF1DC; }
 button:active { transform: scale(.97); }
 button:focus-visible { outline: 4px solid #FFF1DC; outline-offset: 3px; }
 [hidden] { display: none !important; }
@@ -63,10 +80,13 @@ button:focus-visible { outline: 4px solid #FFF1DC; outline-offset: 3px; }
     <h1 id="title" aria-live="polite"></h1>
     <p id="hint"></p>
   </div>
+  <div id="card"></div>
+  <p id="news"></p>
   <p id="code"></p>
   <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="done">
   <div id="list"></div>
   <div id="hand"></div>
+  <p id="mine"></p>
   <div id="buttons">
     <button id="ok"></button>
     <button id="back"></button>
@@ -75,31 +95,54 @@ button:focus-visible { outline: 4px solid #FFF1DC; outline-offset: 3px; }
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+// Name, picture, one line for the hand, and the full text.
 const CARDS = {
-  FIRE: ["Fire", "Takes 1 life from a player in reach"],
-  DODGE: ["Dodge", "Stops a Fire card or Crossfire aimed at you"],
-  COLA: ["Cola", "Gives you 1 life"],
-  CAMPFIRE_STEW: ["Campfire Stew", "Gives everybody 1 life"],
-  SUPPLY_CRATE: ["Supply Crate", "Draw 2 cards"],
-  GOLD_SHIPMENT: ["Gold Shipment", "Draw 3 cards"],
-  MARKET_DAY: ["Market Day", "Everybody takes one open card, you first"],
-  PICKPOCKET: ["Pickpocket", "Take a card at distance 1"],
-  SABOTAGE: ["Sabotage", "Any player loses a card"],
-  CROSSFIRE: ["Crossfire", "All others dodge or lose 1 life"],
-  AMBUSH: ["Ambush", "All others discard a Fire card or lose 1 life"],
-  DUEL: ["Duel", "Take turns discarding Fire cards. Who stops loses 1 life"],
-  TWIN_PISTOLS: ["Twin Pistols", "Reach 1, any number of Fire cards"],
-  LONG_REVOLVER: ["Long Revolver", "Weapon with reach 2"],
-  SADDLE_RIFLE: ["Saddle Rifle", "Weapon with reach 3"],
-  HUNTING_RIFLE: ["Hunting Rifle", "Weapon with reach 4"],
-  BUFFALO_RIFLE: ["Buffalo Rifle", "Weapon with reach 5"],
-  SKITTISH_HORSE: ["Skittish Horse", "Others are 1 farther from you"],
-  SPYGLASS: ["Spyglass", "You are 1 closer to others"],
-  WATER_TROUGH: ["Water Trough", "Flip a card when you need to dodge. Hearts dodge for you"],
-  HANDCUFFS: ["Handcuffs", "Another player may lose a turn"],
-  BOMB: ["Bomb", "Goes around until it takes 3 lives"],
+  FIRE: ["Fire", "fire", "Takes 1 life from a player in reach", "A player in your reach loses 1 life unless they dodge. One Fire card in a turn."],
+  DODGE: ["Dodge", "dodge", "Stops a Fire card or Crossfire aimed at you", "Stops a Fire card or Crossfire aimed at you, in any turn."],
+  COLA: ["Cola", "cola", "Gives you 1 life", "Gives you 1 life. It can also save you in any turn when you are losing your last one."],
+  CAMPFIRE_STEW: ["Campfire Stew", "stew", "Gives everybody 1 life", "Everybody in the game gets 1 life. It cannot save you when you are losing your last one."],
+  SUPPLY_CRATE: ["Supply Crate", "crate", "Draw 2 cards", "Draw 2 cards from the deck."],
+  GOLD_SHIPMENT: ["Gold Shipment", "gold", "Draw 3 cards", "Draw 3 cards from the deck."],
+  MARKET_DAY: ["Market Day", "market", "Everybody takes one open card, you first", "One card for each player is turned up. Everybody takes one, starting with you."],
+  PICKPOCKET: ["Pickpocket", "pickpocket", "Take a card at distance 1", "Take a card from a player at distance 1. Your weapon does not matter."],
+  SABOTAGE: ["Sabotage", "sabotage", "Any player loses a card", "Any player loses a card, at any distance."],
+  CROSSFIRE: ["Crossfire", "crossfire", "All others dodge or lose 1 life", "Everybody else must dodge or lose 1 life. It does not count as your Fire card."],
+  AMBUSH: ["Ambush", "ambush", "All others discard a Fire card or lose 1 life", "Everybody else discards a Fire card or loses 1 life. Dodges do not help."],
+  DUEL: ["Duel", "duel", "Take turns discarding Fire cards", "You and any player take turns discarding a Fire card, they begin. Who stops loses 1 life."],
+  TWIN_PISTOLS: ["Twin Pistols", "weapon", "Reach 1, any number of Fire cards", "Weapon with reach 1. You may play any number of Fire cards in a turn. Replaces your old weapon."],
+  LONG_REVOLVER: ["Long Revolver", "weapon", "Weapon with reach 2", "Weapon with reach 2. Replaces your old weapon."],
+  SADDLE_RIFLE: ["Saddle Rifle", "weapon", "Weapon with reach 3", "Weapon with reach 3. Replaces your old weapon."],
+  HUNTING_RIFLE: ["Hunting Rifle", "weapon", "Weapon with reach 4", "Weapon with reach 4. Replaces your old weapon."],
+  BUFFALO_RIFLE: ["Buffalo Rifle", "weapon", "Weapon with reach 5", "Weapon with reach 5. Replaces your old weapon."],
+  SKITTISH_HORSE: ["Skittish Horse", "horse", "Others are 1 farther from you", "Stays in front of you. All others see you 1 farther."],
+  SPYGLASS: ["Spyglass", "spyglass", "You are 1 closer to others", "Stays in front of you. You see all others 1 closer."],
+  WATER_TROUGH: ["Water Trough", "trough", "May dodge for you", "Stays in front of you. When you need to dodge, a card is flipped first. Hearts dodge for you."],
+  HANDCUFFS: ["Handcuffs", "handcuffs", "Another player may lose a turn", "Put them on any player except the Marshal. Before their turn a card is flipped. Without hearts they lose the turn."],
+  BOMB: ["Bomb", "bomb", "Goes around until it takes 3 lives", "Put it in front of you. From your next turn on its owner flips a card. Spades 2 to 9 take 3 lives, otherwise it goes to the next player."],
+};
+const ICONS = {
+  weapon: "M2 7h17v4h-8l-1 3H7l-1 6H2l2-9H2z",
+  horse: "M6 3c-4 8-2 17 3 18v-4c-3-2-3-8-1-13zM18 3c4 8 2 17-3 18v-4c3-2 3-8 1-13z",
+  spyglass: "M2 15l12-7 3 5-12 6zM14 8l5-4 3 6-5 3M9 18l-2 4M11 17l3 5",
+  trough: "M2 8h20l-3 11H5zM5 12c2-2 4 2 7 0s5 2 7 0",
+  handcuffs: "M2.0,14a4.5,4.5 0 1 0 9.0,0a4.5,4.5 0 1 0 -9.0,0zM13.0,14a4.5,4.5 0 1 0 9.0,0a4.5,4.5 0 1 0 -9.0,0zM9 10l2-3h2l2 3",
+  bomb: "M6 8h11c2 4 2 9 0 13H6c-2-4-2-9 0-13zM5 12h13M5 17h13M12 8c0-4 3-5 6-5",
+  fire: "M4,12a8,8 0 1 0 16,0a8,8 0 1 0 -16,0zM12 1v7M12 16v7M1 12h7M16 12h7",
+  dodge: "M3 19c0-9 6-12 15-11M13 3l6 5-6 5",
+  cola: "M9 2h6v5l3 4v11H6V11l3-4zM12 13v5M9.5 15.5h5",
+  pickpocket: "M10 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM2 14l5 1 3 3h6c2 0 2 3 0 3H8l-6-2",
+  duel: "M3 3l18 18M21 3L3 21M3 16l5 5M21 16l-5 5",
+  stew: "M4 10h16v5c0 3-2 5-5 5H9c-3 0-5-2-5-5zM2 10h20M9 7c-2-2 2-3 0-5M15 7c-2-2 2-3 0-5",
+  crate: "M3 5h18v15H3zM3 10h18M3 15h18M8 5v15M16 5v15",
+  gold: "M8 5h8l2 6H6zM3 13h7l2 6H1zM14 13h7l2 6H12z",
+  market: "M4 12v9h16v-9M2 10l2-6h16l2 6c0 3-4 3-5 0-1 3-4 3-5 0-1 3-4 3-5 0-1 3-5 3-5 0z",
+  sabotage: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 9l6 6M15 9l-6 6",
+  crossfire: "M3 8h18M17 4l4 4-4 4M21 16H3M7 12l-4 4 4 4",
+  ambush: "M10 21V5a2 2 0 0 1 4 0v16M10 14H7a2 2 0 0 1-2-2V9M14 12h3a2 2 0 0 0 2-2V7M4 21h16",
 };
 const ROLES = { MARSHAL: "Marshal", RANGER: "Ranger", BANDIT: "Bandit", DRIFTER: "Drifter" };
+const SIDES = { LAW: "The law wins", BANDITS: "The Bandits win", DRIFTER: "The Drifter wins" };
+const QUIET_TIME = 600; // A new question ignores taps that were meant for the last one.
 
 const id = loadId();
 let news = null;       // The last answer of the TV.
@@ -107,6 +150,11 @@ let isPicking = false; // Changing the seat before a game.
 let isTyping = false;  // The name was changed but not sent yet.
 let isHolding = false; // The role is shown only while the button is held.
 let poll = null;
+let opened = null;     // The card that was tapped: { item, target, loot }.
+let chosen = null;     // Place of the action that the big button does.
+let isSending = false;
+let situation = "";    // The question and the hand. When they change, an open card is closed.
+let quietUntil = 0;
 
 function store(key, value) {
   try { localStorage.setItem(key, value); } catch { } // Private browsing.
@@ -134,11 +182,15 @@ function fill(element, html) {
 }
 
 /** Fills in the screen. Everything that is not named is hidden. */
-function draw({ who = "", role = "", title = "", hint = "", code = "", name = null, list = "", hand = "", ok = "", back = "", ready = false }) {
+function draw({ who = "", role = "", title = "", hint = "", code = "", name = null, list = "", card = "", news = "", mine = "", hand = "", ok = "", canOk = true, back = "", quiet = false }) {
   fill($("who"), who);
   $("who").hidden = false; // Keeps the button on the right.
   $("role").textContent = role;
   $("role").hidden = !role;
+  $("status").hidden = !!card; // An open card takes its place.
+  fill($("card"), card);
+  fill($("news"), news);
+  fill($("mine"), mine);
   $("title").textContent = title;
   $("hint").textContent = hint;
   $("code").textContent = code;
@@ -150,9 +202,10 @@ function draw({ who = "", role = "", title = "", hint = "", code = "", name = nu
   fill($("hand"), hand);
   $("ok").textContent = ok;
   $("ok").hidden = !ok;
+  $("ok").disabled = !canOk;
   $("back").textContent = back;
   $("back").hidden = !back;
-  document.body.classList.toggle("ready", ready);
+  document.body.classList.toggle("quiet", quiet);
 }
 
 function show() {
@@ -184,7 +237,7 @@ function showLobby() {
     name,
     ok: ready ? "Not ready" : "Ready",
     back: "Change seat",
-    ready,
+    quiet: ready,
   });
 }
 
@@ -203,22 +256,169 @@ function showStranger() {
   });
 }
 
+const nameOf = seat => nameOr(news.s.names[seat - 1], seat);
+const cardName = kind => CARDS[kind][0];
+const icon = kind => `<svg viewBox="0 0 24 24"><path d="${ICONS[CARDS[kind][1]]}"/></svg>`;
+
 function showTable(who) {
   const { you, me, s } = news;
-  const { players, current, waitingFor } = s.table;
-  const player = players[you - 1];
-  const name = seat => nameOr(s.names[seat - 1], seat);
+  const player = s.table.players[you - 1];
   const isPublic = player.role !== null;
-  const isAsked = waitingFor.includes(you);
-  const others = waitingFor.filter(seat => seat !== current);
-  const role = "You are the " + ROLES[me.role];
-  draw({
+  const head = {
     who: who + `<small>${isPublic ? ROLES[player.role] + " · " : ""}${player.out ? "Out of the game" : player.lives + " of " + player.maxLives + " lives"}</small>`,
-    role: isPublic || isHolding ? role : "Hold to see role",
-    title: current === you ? "Your turn" : isAsked ? "You have to answer" : name(current) + " is on turn",
-    hint: isAsked || !others.length ? "" : "Waiting for " + others.map(name).join(", "),
-    hand: me.hand.map(kind => `<div><b>${CARDS[kind][0]}</b><span>${CARDS[kind][1]}</span></div>`).join(""),
+    role: isPublic || isHolding ? "You are the " + ROLES[me.role] : "Hold to see role",
+  };
+  const now = JSON.stringify([me.question && me.question.number, me.hand]);
+  if (now !== situation) {
+    situation = now;
+    opened = null;
+    quietUntil = Date.now() + QUIET_TIME;
+  }
+  chosen = null;
+  if (s.table.winner) {
+    return draw({
+      ...head,
+      title: s.table.winners.includes(you) ? "You won!" : "You lost",
+      hint: SIDES[s.table.winner] + ". The TV can start a new game",
+    });
+  }
+  if (opened) return showCard(head);
+
+  const pass = me.actions.findIndex(action => action.card === null && action.take === null);
+  if (pass >= 0) chosen = pass;
+  const offered = me.actions.flatMap((action, i) => action.take ? [cardButton("t" + i, action.take, CARDS[action.take][2], false)] : []);
+  const hand = me.hand.map((kind, i) => cardButton("h" + i, kind, refusal(i) || CARDS[kind][2], !!refusal(i)));
+  draw({
+    ...head,
+    ...ask(),
+    news: me.news.map(tell).join("<br>") || "&nbsp;", // Keeps the cards in their place.
+    hand: offered.concat(hand).join(""),
+    mine: player.table.length ? "In front of you: " + player.table.map(cardName).join(", ") : "",
+    ok: pass < 0 ? "" : { PLAY: "End turn", SAVE: "Give up" }[me.question.type] || "Lose 1 life",
+    quiet: true,
   });
+}
+
+const cardButton = (item, kind, text, isDim) =>
+  `<button data-item="${item}"${isDim ? ' class="dim"' : ""}><b>${cardName(kind)}</b>${icon(kind)}<span>${text}</span></button>`;
+
+/** What the game wants from this player, or whom it waits for. */
+function ask() {
+  const { you, me, s } = news;
+  const { players, current, waitingFor } = s.table;
+  const { type, by, missing } = me.question || {};
+  const extra = me.hand.length - players[you - 1].lives;
+  const troughFailed = players[you - 1].table.includes("WATER_TROUGH") ? "The Water Trough did not help. " : "";
+  switch (type) {
+    case "PLAY": return { title: "Your turn", hint: "Tap a card to see more" };
+    case "DISCARD": return { title: "Discard " + extra + (extra === 1 ? " card" : " cards"), hint: "You can keep as many as you have lives" };
+    case "FIRE": return { title: nameOf(by) + " shoots at you", hint: troughFailed + "Play a Dodge or lose 1 life" };
+    case "CROSSFIRE": return { title: "Crossfire from " + nameOf(by), hint: troughFailed + "Play a Dodge or lose 1 life" };
+    case "AMBUSH": return { title: "Ambush by " + nameOf(by), hint: "Discard a Fire card or lose 1 life" };
+    case "DUEL": return { title: "Duel with " + nameOf(by), hint: "Discard a Fire card or lose 1 life" };
+    case "MARKET": return { title: "Market Day", hint: me.actions.length === 1 ? "Take the last open card" : "Take one of the " + me.actions.length + " open cards" };
+    case "SAVE": return { title: "You are losing your last life", hint: "Play " + missing + (missing === 1 ? " Cola" : " Colas") + " to stay in the game" };
+  }
+  const others = waitingFor.filter(seat => seat !== current);
+  return {
+    title: players[you - 1].out ? "You are out of the game" : current === you ? "Your turn" : nameOf(current) + " is on turn",
+    hint: others.length ? "Waiting for " + others.map(nameOf).join(", ") : "",
+  };
+}
+
+/** What only this player may know. */
+function tell({ type, who, cards }) {
+  const names = cards.map(cardName).join(", ");
+  if (type === "DREW") return "You drew " + names;
+  return type === "TOOK" ? `You took ${names} from ${escape(nameOf(who))}` : `${escape(nameOf(who))} took your ${names}`;
+}
+
+/** Why a card in the hand cannot be used now. The TV decides, here are only the words. */
+function refusal(place) {
+  const { me } = news;
+  const reason = me.refusals[place];
+  const kind = me.hand[place];
+  const { type } = me.question || {};
+  if (!reason) return "";
+  if (reason === "ALREADY_FIRED") return "Only one Fire card in a turn";
+  if (reason === "ALREADY_HAS_IT") return "You already have one on the table";
+  if (reason === "NO_TARGET") {
+    return { FIRE: "Nobody is in your reach", PICKPOCKET: "Nobody at distance 1 has a card", HANDCUFFS: "Nobody can get them now" }[kind] || "Nobody has a card";
+  }
+  if (type === "PLAY") return "Only when somebody shoots at you";
+  if (type === "MARKET") return "In your hand";
+  if (kind === "DODGE") return "Does not help now";
+  if (kind === "FIRE" || kind === "COLA") return "Not an answer to this";
+  return type === "SAVE" ? "Cannot save you" : "Only in your turn";
+}
+
+/** Why [seat] cannot be the target of an open card. */
+function tooFar(kind, seat) {
+  const { me, s } = news;
+  const distance = me.distances[seat - 1];
+  if (kind === "HANDCUFFS") return s.table.players[seat - 1].role === "MARSHAL" ? "never the Marshal" : "already has them";
+  if (kind === "FIRE" || kind === "PICKPOCKET" && distance > 1) return "too far, distance " + distance;
+  return "no cards";
+}
+
+/** One card with its full text, its targets and the button that plays it. */
+function showCard(head) {
+  const { you, me, s } = news;
+  const { item } = opened;
+  const place = Number(item.slice(1));
+  const isOffered = item[0] === "t";
+  const kind = isOffered ? me.actions[place].take : me.hand[place];
+  const plays = me.actions.map((action, i) => ({ ...action, i })).filter(action => isOffered ? action.i === place : action.card === place);
+  const type = me.question && me.question.type;
+
+  let list = "";
+  const targets = [...new Set(plays.map(play => play.target))];
+  if (targets.length === 1) opened.target = targets[0];
+  let left = plays.filter(play => play.target === opened.target);
+  if (targets.length && targets[0] !== null) {
+    const seats = s.table.players.map((_, i) => (you + i) % s.table.players.length + 1);
+    list += `<h2>${kind === "PICKPOCKET" || kind === "SABOTAGE" ? "From whom?" : "On whom?"}</h2>` + seats
+      .filter(seat => seat !== you && !s.table.players[seat - 1].out)
+      .map(seat => option("target", seat, nameOf(seat), targets.includes(seat) ? "distance " + me.distances[seat - 1] : tooFar(kind, seat), seat === opened.target, targets.includes(seat)))
+      .join("");
+  }
+  // The same cards are also taken from the market and discarded, which has no target.
+  if (opened.target && left.length && (kind === "PICKPOCKET" || kind === "SABOTAGE")) {
+    const count = s.table.players[opened.target - 1].cards;
+    if (left.length === 1) opened.loot = left[0].loot || "HAND";
+    list += "<h2>Which card?</h2>" + left.map(({ loot }) => loot
+      ? option("loot", loot, cardName(loot), "on the table", loot === opened.loot, true)
+      : option("loot", "HAND", "Random from the hand", count + (count === 1 ? " card" : " cards"), opened.loot === "HAND", true)).join("");
+    left = left.filter(play => (play.loot || "HAND") === opened.loot);
+  }
+  chosen = left.length === 1 ? left[0].i : null;
+
+  const player = s.table.players[you - 1];
+  const isUseless = type === "PLAY" && kind === "COLA" && (player.lives === player.maxLives || s.table.players.filter(it => !it.out).length === 2);
+  const why = isOffered ? "" : refusal(place);
+  const note = why || (isUseless ? "It would do nothing now." : !me.question ? "It is not your move now." : "");
+  draw({
+    ...head,
+    card: `${icon(kind)}<div><b>${cardName(kind)}</b><p>${CARDS[kind][3]}${note ? `<em>${note}</em>` : ""}</p></div>`,
+    list,
+    ok: plays.length ? { MARKET: "Take", DISCARD: "Discard" }[type] || "Play" : "",
+    canOk: chosen !== null,
+    back: "Back",
+  });
+}
+
+const option = (key, value, name, note, isChosen, isPossible) =>
+  `<button data-${key}="${value}"${isChosen ? ' class="chosen"' : ""}${isPossible ? "" : " disabled"}><span>${escape(name)}</span><small>${note}</small></button>`;
+
+/** Sends the chosen action. The new state comes by itself. */
+async function answer() {
+  const { question } = news.me;
+  if (chosen === null || !question || isSending || Date.now() < quietUntil) return;
+  isSending = true;
+  try {
+    await request("/act?n=" + question.number + "&a=" + chosen, "POST", 4000);
+  } catch { } // Refused when it was late. The newest state is on its way.
+  isSending = false;
 }
 
 function offline(title) {
@@ -256,6 +456,7 @@ async function listen() {
   }
 }
 
+const isAtTable = () => news && news.s.screen === "GAME" && news.me;
 const isInLobby = () => news && news.s.screen === "LOBBY";
 
 /** An empty name gives back Player 1 and so on. */
@@ -268,6 +469,7 @@ async function saveName() {
 }
 
 $("ok").onclick = async () => {
+  if (isAtTable()) return answer();
   if (!isInLobby()) return;
   const on = news.ready ? 0 : 1;
   try {
@@ -276,7 +478,10 @@ $("ok").onclick = async () => {
   } catch { } // The button stays for another try.
 };
 $("back").onclick = () => {
-  if (isInLobby()) {
+  if (isAtTable()) {
+    opened = null;
+    show();
+  } else if (isInLobby()) {
     isPicking = true;
     isTyping = false;
     show();
@@ -287,7 +492,12 @@ $("back").onclick = () => {
 $("list").onclick = async event => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
-  const { seat, move } = button.dataset;
+  const { seat, move, target, loot } = button.dataset;
+  if (opened && isAtTable()) {
+    if (target) opened = { item: opened.item, target: Number(target) };
+    if (loot) opened.loot = loot;
+    return show();
+  }
   try {
     if (move) return await request("/move?p=" + move, "POST", 4000);
     await request("/join?p=" + seat + "&name=" + encodeURIComponent(load("hiddenbadge-name")), "POST", 4000);
@@ -296,10 +506,18 @@ $("list").onclick = async event => {
   } catch { } // When somebody else was faster, the next answer shows the seat as taken.
 };
 
+$("hand").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || !isAtTable()) return;
+  opened = { item: button.dataset.item };
+  show();
+  scrollTo(0, 0);
+};
+
 function hold(isDown) {
   if (isHolding === isDown) return;
   isHolding = isDown;
-  if (news && news.me) show();
+  if (isAtTable()) show();
 }
 $("role").onpointerdown = () => hold(true);
 for (const event of ["pointerup", "pointercancel", "blur"]) window.addEventListener(event, () => hold(false));

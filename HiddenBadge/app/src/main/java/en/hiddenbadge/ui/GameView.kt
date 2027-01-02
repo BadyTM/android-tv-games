@@ -6,17 +6,19 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.view.KeyEvent
 import android.view.View
 import en.hiddenbadge.R
 import en.hiddenbadge.remote.QrCode
+import en.hiddenbadge.rules.CardKind
 import en.hiddenbadge.rules.PublicPlayer
 import en.hiddenbadge.rules.PublicView
 import en.hiddenbadge.rules.Role
 import kotlin.math.floor
 
 /**
- * Draws the menus and the table in plain boxes, and passes remote control buttons to [session].
+ * Draws the menus and the table, and passes remote control buttons to [session].
  *
  * Everything that is drawn is prepared in [refresh], so that nothing is allocated in [onDraw].
  */
@@ -27,17 +29,27 @@ class GameView(
     private val onChange: () -> Unit,
 ) : View(context) {
 
-    /** One seat before the game or one player at the table. An empty text is not drawn. */
+    /** One seat before the game. */
+    private data class Seat(val name: String, val tag: String = "", val isReady: Boolean = false)
+
+    /** Equipment in front of a player. [reach] is empty for everything that is not a weapon. */
+    private data class Chip(val kind: CardKind, val name: String, val reach: String)
+
+    /** One player at the table. An empty text is not drawn. */
     private data class Box(
         val name: String,
-        val tag: String = "",
-        val line: String = "",
-        val corner: String = "",
-        val lives: Int = 0,
-        val maxLives: Int = 0,
-        val isOnTurn: Boolean = false,
-        val isWaitedFor: Boolean = false,
-        val isDim: Boolean = false,
+        val badge: String,
+        val role: String,
+        val line: String,
+        val cards: String,
+        val lives: Int,
+        val maxLives: Int,
+        val chips: List<Chip>,
+        val isMarshal: Boolean,
+        val isOnTurn: Boolean,
+        val isWaitedFor: Boolean,
+        val isInReach: Boolean,
+        val isOut: Boolean,
     )
 
     /** All that the screen shows. */
@@ -48,9 +60,13 @@ class GameView(
         val menuItems: List<String> = emptyList(),
         val selected: Int = 0,
         val isSetting: Boolean = false,
+        val seats: List<Seat> = emptyList(),
         val boxes: List<Box> = emptyList(),
+        val log: List<String> = emptyList(),
+        val market: List<Chip> = emptyList(),
         val deck: String = "",
         val discard: String = "",
+        val discardTop: CardKind? = null,
     )
 
     private var screen = Screen("")
@@ -63,6 +79,9 @@ class GameView(
     private val panelPaint = fillPaint(context.getColor(R.color.panel))
     private val activePaint = fillPaint(context.getColor(R.color.panel_active))
     private val cardPaint = fillPaint(context.getColor(R.color.card))
+    private val dangerPaint = fillPaint(context.getColor(R.color.card_danger))
+    private val badgePaint = fillPaint(context.getColor(R.color.highlight))
+    private val waitingBadgePaint = fillPaint(context.getColor(R.color.waiting))
     private val inkPaint = Paint().apply { color = context.getColor(R.color.ink) }
     private val lifePaint = fillPaint(context.getColor(R.color.life))
     private val lostLifePaint = strokePaint(context.getColor(R.color.text_dim))
@@ -73,6 +92,17 @@ class GameView(
     private val namePaint = textPaint(context.getColor(R.color.text), bold = true)
     private val textPaint = textPaint(context.getColor(R.color.text_dim), bold = false)
     private val darkTextPaint = textPaint(context.getColor(R.color.ink), bold = true)
+    private val chipPaint = textPaint(context.getColor(R.color.ink), bold = true)
+    private val hintPaint = textPaint(context.getColor(R.color.waiting), bold = false)
+
+    private val darkIcons = CardKind.entries.associateWith { icon(it.look.icon, R.color.ink) }
+    private val starIcon = icon(R.drawable.icon_star, R.color.highlight)
+    private val handIcon = icon(R.drawable.icon_hand, R.color.text)
+    private val inReachIcon = icon(R.drawable.icon_fire, R.color.text)
+
+    private val tableText = TableText(context) { nameOf(it + 1) }
+    private val deckLabel = context.getString(R.string.table_deck)
+    private val discardLabel = context.getString(R.string.table_discard)
 
     private var qrCode: QrCode? = null
 
@@ -160,26 +190,33 @@ class GameView(
                 menuItems = items,
                 selected = session.selectedMenuIndex,
                 isSetting = session.menuItems[session.selectedMenuIndex] == MenuItem.Players,
-                boxes = session.lobbySeats.mapIndexed { index, seat ->
+                seats = session.lobbySeats.mapIndexed { index, seat ->
                     if (seat == null) {
-                        Box(text(R.string.seat_free), isDim = true)
+                        Seat(text(R.string.seat_free))
                     } else {
                         val ready = text(if (seat.isReady) R.string.seat_ready else R.string.seat_not_ready)
-                        Box(seat.name.ifEmpty { text(R.string.player_number, index + 1) }, tag = ready, isOnTurn = seat.isReady)
+                        Seat(seat.name.ifEmpty { text(R.string.player_number, index + 1) }, tag = ready, isReady = seat.isReady)
                     }
                 },
             )
             Menu.CONFIRM -> {
-                val move = session.menuItems.firstNotNullOf { (it as? MenuItem.ConfirmMove)?.request }
-                Screen(
-                    title = text(R.string.confirm_title, nameOf(move.seat), move.code),
-                    hint = text(R.string.confirm_hint),
-                    menuItems = items,
-                    selected = session.selectedMenuIndex,
-                )
+                val (title, hint) = when (val item = session.menuItems.last()) {
+                    is MenuItem.ConfirmMove ->
+                        text(R.string.confirm_title, nameOf(item.request.seat), item.request.code) to text(R.string.confirm_hint)
+                    is MenuItem.ConfirmLeave ->
+                        text(R.string.leave_confirm_title, nameOf(item.seat)) to text(R.string.leave_confirm_hint)
+                    else -> error("Nothing to confirm")
+                }
+                Screen(title, hint, menuItems = items, selected = session.selectedMenuIndex)
             }
-            Menu.MAIN, Menu.PAUSE -> Screen(
-                title = text(if (session.menu == Menu.MAIN) R.string.app_name else R.string.menu_paused),
+            Menu.MAIN, Menu.PAUSE, Menu.LEAVE -> Screen(
+                title = text(
+                    when (session.menu) {
+                        Menu.MAIN -> R.string.app_name
+                        Menu.LEAVE -> R.string.leave_title
+                        else -> R.string.menu_paused
+                    },
+                ),
                 menuItems = items,
                 selected = session.selectedMenuIndex,
             )
@@ -187,38 +224,47 @@ class GameView(
         }
     }
 
-    private fun readTable(table: PublicView, note: String): Screen {
-        val others = table.waitingFor.filter { it != table.current }
-        return Screen(
-            title = text(R.string.table_turn, nameOf(table.current + 1)),
-            hint = others.joinToString { text(R.string.table_waiting, nameOf(it + 1)) },
-            note = note,
-            deck = text(R.string.table_deck, table.deckCount),
-            discard = text(R.string.table_discard, table.discardCount),
-            boxes = table.players.mapIndexed { index, player -> readPlayer(table, index, player) },
-        )
-    }
+    private fun readTable(table: PublicView, note: String) = Screen(
+        title = tableText.title(table),
+        hint = tableText.hint(table),
+        note = if (table.winner == null) note else text(R.string.table_new_game),
+        boxes = table.players.mapIndexed { index, player -> readPlayer(table, index, player) },
+        log = session.log.mapNotNull(tableText::event),
+        market = table.market.map { Chip(it.kind, tableText.nameOf(it.kind), reach = "") },
+        deck = table.deckCount.toString(),
+        discard = table.discardCount.toString(),
+        discardTop = table.discardTop?.kind,
+    )
 
     private fun readPlayer(table: PublicView, index: Int, player: PublicPlayer): Box {
-        val isOnTurn = index == table.current
-        val distance = player.distance
+        val isOver = table.winner != null
+        val isOnTurn = !isOver && index == table.current
+        val isWaitedFor = index in table.waitingFor && (!isOnTurn || table.inPlay != null || player.lives == 0)
+        val distance = player.distance.takeIf { !isOver }
         return Box(
             name = nameOf(index + 1),
-            tag = player.role?.let { text(roleText(it)) }.orEmpty(),
+            badge = when {
+                index in table.winners -> text(R.string.box_winner)
+                isWaitedFor -> text(R.string.box_waiting)
+                isOnTurn -> text(R.string.box_turn)
+                else -> ""
+            },
+            role = player.role?.let(tableText::nameOf).orEmpty(),
             line = when {
                 player.isOut -> text(R.string.box_out)
-                isOnTurn -> text(R.string.box_turn) + " · " + text(R.string.box_reach, player.reach)
-                else -> listOfNotNull(
-                    text(R.string.box_waiting).takeIf { index in table.waitingFor },
-                    distance?.let { text(R.string.box_distance, it) },
-                ).joinToString(" · ")
+                isOnTurn -> text(R.string.box_reach, player.reach)
+                distance != null -> text(R.string.box_distance, distance)
+                else -> ""
             },
-            corner = if (player.isOut) "" else text(R.string.box_cards, player.handCount),
+            cards = if (player.isOut) "" else player.handCount.toString(),
             lives = player.lives,
             maxLives = if (player.isOut) 0 else player.maxLives,
+            chips = player.table.map { Chip(it.kind, tableText.nameOf(it.kind), it.kind.reach?.toString().orEmpty()) },
+            isMarshal = player.role == Role.MARSHAL,
             isOnTurn = isOnTurn,
-            isWaitedFor = !isOnTurn && index in table.waitingFor,
-            isDim = player.isOut,
+            isWaitedFor = isWaitedFor,
+            isInReach = distance != null && distance <= table.players[table.current].reach,
+            isOut = player.isOut,
         )
     }
 
@@ -226,13 +272,6 @@ class GameView(
         session.names[seat - 1].ifEmpty { text(R.string.player_number, seat) }
 
     private fun text(id: Int, vararg values: Any): String = context.getString(id, *values)
-
-    private fun roleText(role: Role): Int = when (role) {
-        Role.MARSHAL -> R.string.role_marshal
-        Role.RANGER -> R.string.role_ranger
-        Role.BANDIT -> R.string.role_bandit
-        Role.DRIFTER -> R.string.role_drifter
-    }
 
     private fun menuText(item: MenuItem): String = when (item) {
         MenuItem.Continue -> text(R.string.menu_continue)
@@ -242,6 +281,9 @@ class GameView(
         MenuItem.Quit -> text(R.string.menu_quit)
         MenuItem.Back -> text(R.string.menu_back)
         is MenuItem.Move -> text(R.string.menu_move, nameOf(item.request.seat), item.request.code)
+        MenuItem.SomebodyLeaves -> text(R.string.menu_somebody_leaves)
+        is MenuItem.Leave -> nameOf(item.seat)
+        is MenuItem.ConfirmLeave -> text(R.string.menu_leave, nameOf(item.seat))
         is MenuItem.ConfirmMove -> text(R.string.menu_move, nameOf(item.request.seat), item.request.code)
     }
 
@@ -256,6 +298,8 @@ class GameView(
         namePaint.textSize = 38 * unit
         textPaint.textSize = 31 * unit
         darkTextPaint.textSize = 36 * unit
+        chipPaint.textSize = 31 * unit
+        hintPaint.textSize = 34 * unit
         lostLifePaint.strokeWidth = 3 * unit
         turnPaint.strokeWidth = 6 * unit
         waitingPaint.strokeWidth = 6 * unit
@@ -271,11 +315,11 @@ class GameView(
         val split = marginX + 620 * unit
         drawPhoneAddress(canvas, marginX, split - 50 * unit)
 
-        val isLobby = screen.boxes.isNotEmpty()
+        val isLobby = screen.seats.isNotEmpty()
         val right = width - marginX
         val center = (split + right) / 2
         val step = 88 * unit
-        val rows = screen.menuItems.size + screen.boxes.size
+        val rows = screen.menuItems.size + screen.seats.size
         var top = if (isLobby) marginY + 120 * unit else (height - rows * step) / 2 + 60 * unit
         if (!isLobby && screen.hint.isNotEmpty()) top += 30 * unit
 
@@ -288,8 +332,8 @@ class GameView(
             top += step
         }
         top += 16 * unit
-        for (index in screen.boxes.indices) {
-            drawSeat(canvas, screen.boxes[index], split, top, right)
+        for (index in screen.seats.indices) {
+            drawSeat(canvas, screen.seats[index], split, top, right)
             top += 82 * unit
         }
     }
@@ -309,43 +353,95 @@ class GameView(
         }
     }
 
-    private fun drawSeat(canvas: Canvas, box: Box, left: Float, top: Float, right: Float) {
+    private fun drawSeat(canvas: Canvas, seat: Seat, left: Float, top: Float, right: Float) {
         val bottom = top + 70 * unit
         val corner = 18 * unit
         canvas.drawRoundRect(left, top, right, bottom, corner, corner, panelPaint)
-        if (box.isOnTurn) canvas.drawRoundRect(left, top, right, bottom, corner, corner, turnPaint)
+        if (seat.isReady) canvas.drawRoundRect(left, top, right, bottom, corner, corner, turnPaint)
         val middle = (left + right) / 2
-        drawLeft(canvas, box.name, left + 28 * unit, top + 48 * unit, middle - left, if (box.isDim) textPaint else namePaint)
-        drawRight(canvas, box.tag, right - 28 * unit, top + 46 * unit, right - middle - 56 * unit, textPaint)
+        drawLeft(canvas, seat.name, left + 28 * unit, top + 48 * unit, middle - left, if (seat.tag.isEmpty()) textPaint else namePaint)
+        drawRight(canvas, seat.tag, right - 28 * unit, top + 46 * unit, right - middle - 56 * unit, textPaint)
     }
 
     /** Clockwise: the first players in the top row, the others in the bottom one from right to left. */
     private fun drawTable(canvas: Canvas) {
         val count = screen.boxes.size
         val inTopRow = count / 2
-        val boxHeight = 300 * unit
+        val boxHeight = 325 * unit
         val bottomRow = height - marginY - boxHeight
         for (index in 0 until inTopRow) drawPlayer(canvas, screen.boxes[index], index, inTopRow, marginY, boxHeight)
         for (index in inTopRow until count) {
             drawPlayer(canvas, screen.boxes[index], count - 1 - index, count - inTopRow, bottomRow, boxHeight)
         }
 
-        val center = width / 2f
+        drawDeck(canvas)
+        drawMiddle(canvas)
+    }
+
+    /** The deck on the left and the discard pile with its top card on the right. */
+    private fun drawDeck(canvas: Canvas) {
         val middle = height / 2f
-        val side = 330 * unit
-        val space = width - 2 * (marginX + side)
-        val hasNote = screen.note.isNotEmpty()
-        drawFitted(canvas, screen.title, center, middle - (if (hasNote) 40 else 5) * unit, space, titlePaint)
-        canvas.drawText(screen.hint, center, middle + (if (hasNote) 15 else 50) * unit, textPaint)
-        if (hasNote) {
-            val top = middle + 42 * unit
-            canvas.drawRoundRect(marginX + side, top, width - marginX - side, top + 62 * unit, 31 * unit, 31 * unit, cardPaint)
-            darkTextPaint.textSize = 31 * unit
-            drawFitted(canvas, screen.note, center, top + 42 * unit, space - 60 * unit, darkTextPaint)
-            darkTextPaint.textSize = 36 * unit
+        val cardWidth = 105 * unit
+        val top = middle - 72 * unit
+        val bottom = middle + 72 * unit
+        val corner = 14 * unit
+        val right = width - marginX
+        canvas.drawRoundRect(marginX, top, marginX + cardWidth, bottom, corner, corner, cardPaint)
+        val edge = 7 * unit
+        canvas.drawRoundRect(marginX + edge, top + edge, marginX + cardWidth - edge, bottom - edge, corner / 2, corner / 2, lifePaint)
+        drawLeft(canvas, deckLabel, marginX + cardWidth + 16 * unit, middle - 8 * unit, 110 * unit, textPaint)
+        drawLeft(canvas, screen.deck, marginX + cardWidth + 16 * unit, middle + 34 * unit, 110 * unit, namePaint)
+
+        val kind = screen.discardTop
+        if (kind == null) {
+            canvas.drawRoundRect(right - cardWidth, top, right, bottom, corner, corner, lostLifePaint)
+        } else {
+            canvas.drawRoundRect(right - cardWidth, top, right, bottom, corner, corner, cardPaint)
+            drawIcon(canvas, darkIcons.getValue(kind), right - cardWidth / 2, middle, 56 * unit)
         }
-        drawLeft(canvas, screen.deck, marginX, middle + 12 * unit, side, namePaint)
-        drawRight(canvas, screen.discard, width - marginX, middle + 12 * unit, side, namePaint)
+        drawRight(canvas, discardLabel, right - cardWidth - 16 * unit, middle - 8 * unit, 110 * unit, textPaint)
+        drawRight(canvas, screen.discard, right - cardWidth - 16 * unit, middle + 34 * unit, 110 * unit, namePaint)
+    }
+
+    /** What is going on, and below it a note, the market or what has happened. */
+    private fun drawMiddle(canvas: Canvas) {
+        val center = width / 2f
+        val side = 250 * unit
+        val space = width - 2 * (marginX + side)
+        val top = height / 2f - 110 * unit
+        drawFitted(canvas, screen.title, center, top + 46 * unit, space, titlePaint)
+        drawFitted(canvas, screen.hint, center, top + 88 * unit, space, hintPaint)
+        val hasNote = screen.note.isNotEmpty()
+        if (screen.market.isNotEmpty() && !hasNote) {
+            drawMarket(canvas, center, top + 104 * unit, space)
+            return
+        }
+        // A note takes the place of the two older lines.
+        val lines = if (hasNote) 1 else 3
+        val first = maxOf(0, screen.log.size - lines)
+        for (index in first until screen.log.size) {
+            val y = top + (131 + (index - first) * 38) * unit
+            drawFitted(canvas, screen.log[index], center, y, space, textPaint)
+        }
+        if (hasNote) {
+            val noteTop = top + 156 * unit
+            canvas.drawRoundRect(marginX + side, noteTop, width - marginX - side, noteTop + 60 * unit, 30 * unit, 30 * unit, cardPaint)
+            drawFitted(canvas, screen.note, center, noteTop + 41 * unit, space - 60 * unit, chipPaint)
+        }
+    }
+
+    private fun drawMarket(canvas: Canvas, center: Float, top: Float, space: Float) {
+        val gap = 12 * unit
+        val count = screen.market.size
+        val cardWidth = minOf(200 * unit, (space - (count - 1) * gap) / count)
+        var left = center - (count * cardWidth + (count - 1) * gap) / 2
+        for (index in 0 until count) {
+            val card = screen.market[index]
+            canvas.drawRoundRect(left, top, left + cardWidth, top + 112 * unit, 14 * unit, 14 * unit, cardPaint)
+            drawIcon(canvas, darkIcons.getValue(card.kind), left + cardWidth / 2, top + 38 * unit, 48 * unit)
+            drawFitted(canvas, card.name, left + cardWidth / 2, top + 97 * unit, cardWidth - 16 * unit, chipPaint)
+            left += cardWidth + gap
+        }
     }
 
     private fun drawPlayer(canvas: Canvas, box: Box, column: Int, columns: Int, top: Float, boxHeight: Float) {
@@ -356,21 +452,98 @@ class GameView(
         val bottom = top + boxHeight
         val corner = 24 * unit
         canvas.drawRoundRect(left, top, right, bottom, corner, corner, if (box.isOnTurn) activePaint else panelPaint)
-        if (box.isOnTurn) canvas.drawRoundRect(left, top, right, bottom, corner, corner, turnPaint)
-        if (box.isWaitedFor) canvas.drawRoundRect(left, top, right, bottom, corner, corner, waitingPaint)
+        if (box.isWaitedFor) {
+            canvas.drawRoundRect(left, top, right, bottom, corner, corner, waitingPaint)
+        } else if (box.isOnTurn) {
+            canvas.drawRoundRect(left, top, right, bottom, corner, corner, turnPaint)
+        }
 
         val inset = 26 * unit
-        val textWidth = boxWidth - 2 * inset
-        drawLeft(canvas, box.name, left + inset, top + 58 * unit, textWidth, if (box.isDim) textPaint else namePaint)
-        drawLeft(canvas, box.tag, left + inset, top + 108 * unit, textWidth, textPaint)
-        for (life in 0 until box.maxLives) {
-            val x = left + inset + life * 34 * unit
-            val paint = if (life < box.lives) lifePaint else lostLifePaint
-            canvas.drawRoundRect(x, top + 142 * unit, x + 24 * unit, top + 176 * unit, 8 * unit, 8 * unit, paint)
+        val start = left + inset
+        val end = right - inset
+        var nameLeft = start
+        var nameRight = end
+        if (box.badge.isNotEmpty()) {
+            val badgeWidth = chipPaint.measureText(box.badge) + 24 * unit
+            nameRight = end - badgeWidth - 12 * unit
+            val paint = if (box.isWaitedFor) waitingBadgePaint else badgePaint
+            canvas.drawRoundRect(end - badgeWidth, top + 22 * unit, end, top + 64 * unit, 10 * unit, 10 * unit, paint)
+            canvas.drawText(box.badge, end - badgeWidth / 2, top + 54 * unit, chipPaint)
         }
-        drawRight(canvas, box.corner, right - inset, top + 170 * unit, textWidth - 175 * unit, textPaint)
-        drawLeft(canvas, box.line, left + inset, bottom - 30 * unit, textWidth, textPaint)
+        if (box.isMarshal) {
+            drawIcon(canvas, starIcon, start + 20 * unit, top + 42 * unit, 42 * unit)
+            nameLeft += 50 * unit
+        }
+        drawLeft(canvas, box.name, nameLeft, top + 56 * unit, nameRight - nameLeft, if (box.isOut) textPaint else namePaint)
+        drawLeft(canvas, box.role, start, top + 102 * unit, end - start, textPaint)
+        for (life in 0 until box.maxLives) {
+            val x = start + life * 34 * unit
+            val paint = if (life < box.lives) lifePaint else lostLifePaint
+            canvas.drawRoundRect(x, top + 126 * unit, x + 24 * unit, top + 160 * unit, 8 * unit, 8 * unit, paint)
+        }
+        if (box.cards.isNotEmpty()) {
+            drawRight(canvas, box.cards, end, top + 157 * unit, 60 * unit, namePaint)
+            drawIcon(canvas, handIcon, end - namePaint.measureText(box.cards) - 28 * unit, top + 143 * unit, 36 * unit)
+        }
+        drawChips(canvas, box.chips, start, end, top + 184 * unit)
+        val lineY = bottom - 28 * unit
+        drawLeft(canvas, box.line, start, lineY, end - start, textPaint)
+        if (box.isInReach) {
+            drawIcon(canvas, inReachIcon, start + textPaint.measureText(box.line) + 30 * unit, lineY - 11 * unit, 32 * unit)
+        }
     }
+
+    /** With names when they fit, otherwise only pictures, which get smaller when there are many. */
+    private fun drawChips(canvas: Canvas, chips: List<Chip>, left: Float, right: Float, top: Float) {
+        if (chips.isEmpty()) return
+        val gap = 8 * unit
+        val padding = 10 * unit
+        val space = right - left - (chips.size - 1) * gap
+        var named = 0f
+        var short = 0f
+        for (index in chips.indices) {
+            named += chipWidth(chips[index], hasName = true)
+            short += chipWidth(chips[index], hasName = false)
+        }
+        val hasNames = named <= space
+        val scale = if (hasNames) 1f else minOf(1f, space / short)
+        val middle = top + 34 * unit
+        val half = 34 * unit
+        var x = left
+        for (index in chips.indices) {
+            val chip = chips[index]
+            val chipWidth = chipWidth(chip, hasNames) * scale
+            val isDanger = chip.kind == CardKind.BOMB || chip.kind == CardKind.HANDCUFFS
+            val paint = if (isDanger) dangerPaint else cardPaint
+            canvas.drawRoundRect(x, middle - half, x + chipWidth, middle + half, 12 * unit, 12 * unit, paint)
+            val iconSize = 44 * unit * scale
+            drawIcon(canvas, darkIcons.getValue(chip.kind), x + padding * scale + iconSize / 2, middle, iconSize)
+            val textLeft = x + padding * scale + iconSize + 6 * unit * scale
+            if (hasNames) {
+                drawLeft(canvas, chip.name, textLeft, middle + 11 * unit, chipWidth, chipPaint)
+            }
+            if (chip.reach.isNotEmpty()) {
+                drawRight(canvas, chip.reach, x + chipWidth - padding * scale, middle + 11 * unit, 30 * unit, chipPaint)
+            }
+            x += chipWidth + gap
+        }
+    }
+
+    private fun chipWidth(chip: Chip, hasName: Boolean): Float {
+        var chipWidth = 64 * unit
+        if (hasName) chipWidth += chipPaint.measureText(chip.name) + 8 * unit
+        if (chip.reach.isNotEmpty()) chipWidth += chipPaint.measureText(chip.reach) + 8 * unit
+        return chipWidth
+    }
+
+    private fun drawIcon(canvas: Canvas, icon: Drawable, x: Float, y: Float, size: Float) {
+        val half = size / 2
+        icon.setBounds((x - half).toInt(), (y - half).toInt(), (x + half).toInt(), (y + half).toInt())
+        icon.draw(canvas)
+    }
+
+    private fun icon(id: Int, color: Int): Drawable =
+        checkNotNull(context.getDrawable(id)).mutate().apply { setTint(context.getColor(color)) }
 
     /** QR code and address of the page. */
     private fun drawPhoneAddress(canvas: Canvas, left: Float, right: Float) {

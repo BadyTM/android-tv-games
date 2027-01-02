@@ -16,6 +16,11 @@
     <string name="menu_back">Back</string>
     <string name="menu_paused">Paused</string>
     <string name="menu_move">Move %1$s to phone %2$d</string>
+    <string name="menu_somebody_leaves">A player has to leave</string>
+    <string name="menu_leave">%1$s leaves</string>
+    <string name="leave_title">Who has to leave?</string>
+    <string name="leave_confirm_title">Does %1$s leave the game?</string>
+    <string name="leave_confirm_hint">They will be out and their role will be shown</string>
     <string name="confirm_title">Move %1$s to phone %2$d?</string>
     <string name="confirm_hint">The old phone will lose the cards</string>
 
@@ -25,18 +30,75 @@
     <string name="moved_note">%1$s is on another phone now</string>
 
     <string name="table_turn">%1$s is on turn</string>
+    <string name="table_choosing">Choosing a card</string>
     <string name="table_waiting">Waiting for %1$s</string>
-    <string name="table_deck">Deck %1$d</string>
-    <string name="table_discard">Discard %1$d</string>
+    <string name="table_fire">%1$s shoots at %2$s</string>
+    <string name="table_duel">%1$s starts a Duel with %2$s</string>
+    <string name="table_last_life">%1$s is losing the last life</string>
+    <string name="table_deck">Deck</string>
+    <string name="table_discard">Discard</string>
+    <string name="table_new_game">Press OK for a new game</string>
     <string name="box_turn">Turn</string>
     <string name="box_waiting">Waiting</string>
-    <string name="box_cards">Cards %1$d</string>
+    <string name="box_winner">Winner</string>
     <string name="box_reach">Reach %1$d</string>
     <string name="box_distance">Distance %1$d</string>
     <string name="box_out">Out of the game</string>
+
+    <string name="won_law">The Marshal and the Rangers win</string>
+    <string name="won_marshal">The Marshal wins</string>
+    <string name="won_bandits">The Bandits win</string>
+    <string name="won_drifter">The Drifter wins</string>
+
+    <string name="event_drew_one">%1$s draws a card</string>
+    <string name="event_drew">%1$s draws %2$d cards</string>
+    <string name="event_played">%1$s plays %2$s</string>
+    <string name="event_played_on">%1$s plays %2$s on %3$s</string>
+    <string name="event_answered">%1$s answers with %2$s</string>
+    <string name="event_trough_good">%1$s flips %2$s, the Water Trough helps</string>
+    <string name="event_trough_bad">%1$s flips %2$s, the Water Trough does not help</string>
+    <string name="event_handcuffs_good">%1$s flips %2$s and is free of the Handcuffs</string>
+    <string name="event_handcuffs_bad">%1$s flips %2$s and loses the turn in Handcuffs</string>
+    <string name="event_bomb_good">%1$s flips %2$s, the Bomb does not explode</string>
+    <string name="event_bomb_bad">%1$s flips %2$s, the Bomb explodes</string>
+    <string name="event_no_card">no card</string>
+    <string name="event_lost_one">%1$s loses 1 life</string>
+    <string name="event_lost">%1$s loses %2$d lives</string>
+    <string name="event_gained">%1$s gets 1 life</string>
+    <string name="event_bomb_passed">The Bomb goes to %1$s</string>
+    <string name="event_discarded_one">%1$s loses %2$s to the discard pile</string>
+    <string name="event_discarded">%1$s discards all %2$d cards</string>
+    <string name="event_stolen">%1$s takes %2$s from %3$s</string>
+    <string name="event_secret_card">a card</string>
+    <string name="event_took">%1$s takes %2$s from the market</string>
+    <string name="event_shuffled">The discard pile is shuffled into the deck</string>
+    <string name="event_out">%1$s is out. Role: %2$s</string>
 
     <string name="role_marshal">Marshal</string>
     <string name="role_ranger">Ranger</string>
     <string name="role_bandit">Bandit</string>
     <string name="role_drifter">Drifter</string>
+
+    <string name="card_fire">Fire</string>
+    <string name="card_dodge">Dodge</string>
+    <string name="card_cola">Cola</string>
+    <string name="card_campfire_stew">Campfire Stew</string>
+    <string name="card_supply_crate">Supply Crate</string>
+    <string name="card_gold_shipment">Gold Shipment</string>
+    <string name="card_market_day">Market Day</string>
+    <string name="card_pickpocket">Pickpocket</string>
+    <string name="card_sabotage">Sabotage</string>
+    <string name="card_crossfire">Crossfire</string>
+    <string name="card_ambush">Ambush</string>
+    <string name="card_duel">Duel</string>
+    <string name="card_twin_pistols">Twin Pistols</string>
+    <string name="card_long_revolver">Long Revolver</string>
+    <string name="card_saddle_rifle">Saddle Rifle</string>
+    <string name="card_hunting_rifle">Hunting Rifle</string>
+    <string name="card_buffalo_rifle">Buffalo Rifle</string>
+    <string name="card_skittish_horse">Skittish Horse</string>
+    <string name="card_spyglass">Spyglass</string>
+    <string name="card_water_trough">Water Trough</string>
+    <string name="card_handcuffs">Handcuffs</string>
+    <string name="card_bomb">Bomb</string>
 </resources>

@@ -8,7 +8,7 @@ with the TV remote or phones. A hobby project I work on in my free time.
 | Game | Description | Status |
 |---|---|---|
 | [Ludo](Ludo) | Ludo-style board game for two to six players, with one shared remote or their own phones | Finished |
-| [Hidden Badge](HiddenBadge) | Western card game with secret roles for four to seven players. The TV is the table, everyone holds their cards on a phone | In progress, not playable yet |
+| [Hidden Badge](HiddenBadge) | Western card game with secret roles for four to seven players. The TV is the table, everyone holds their cards on a phone | In progress, playable without characters |
 
 ## Tech
 

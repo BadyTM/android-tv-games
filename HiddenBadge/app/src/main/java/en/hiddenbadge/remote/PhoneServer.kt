@@ -25,11 +25,14 @@ import kotlin.random.Random
  *
  * @param page the HTML page
  * @param roster who plays for whom. Outlives the server, which stops whenever the game is not on screen.
+ * @param onAct a phone answers: its id, the number of the decision and the place of the action in its list.
+ * Returns whether it was accepted. Called on a server thread.
  * @param onChange a phone changed something in [roster], or all may be ready. Called on a server thread.
  */
 class PhoneServer(
     private val page: ByteArray,
     private val roster: PhoneRoster,
+    private val onAct: (id: String, questionNumber: Int, action: Int) -> Boolean,
     private val onChange: () -> Unit,
 ) {
     /** The last answer for one phone. Versions start at random, so an old page never matches by accident. */
@@ -145,6 +148,7 @@ class PhoneServer(
         request.method == "POST" && request.path == "/join" -> join(request.phoneId, request)
         request.method == "POST" && request.path == "/ready" -> ready(request.phoneId, request)
         request.method == "POST" && request.path == "/move" -> move(request.phoneId, request)
+        request.method == "POST" && request.path == "/act" -> act(request.phoneId, request)
         else -> Response("405 Method Not Allowed")
     }
 
@@ -163,6 +167,13 @@ class PhoneServer(
     private fun move(id: String, request: HttpRequest): Response {
         val seat = request.number("p") ?: return Response("400 Bad Request")
         return changed(roster.requestMove(id, seat))
+    }
+
+    /** Only the phone that asked learns that it was refused. */
+    private fun act(id: String, request: HttpRequest): Response {
+        val questionNumber = request.number("n") ?: return Response("400 Bad Request")
+        val action = request.number("a") ?: return Response("400 Bad Request")
+        return Response(if (onAct(id, questionNumber, action)) "200 OK" else "409 Conflict")
     }
 
     private fun changed(isDone: Boolean): Response {
@@ -207,7 +218,7 @@ class PhoneServer(
         /** Not the port of Ludo, because a browser would mix up the two games on one address. */
         const val DEFAULT_PORT = 8081
         private const val MAX_CONNECTIONS = 24
-        private val PHONE_PATHS = setOf("/state", "/join", "/ready", "/move")
+        private val PHONE_PATHS = setOf("/state", "/join", "/ready", "/move", "/act")
         private const val READ_TIMEOUT = 5_000
         private const val POLL_TIME = 15_000L
 

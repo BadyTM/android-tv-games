@@ -3,16 +3,19 @@ package en.hiddenbadge.ui
 import en.hiddenbadge.remote.LobbySeat
 import en.hiddenbadge.remote.MoveRequest
 import en.hiddenbadge.remote.PhoneRoster
+import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.GameRules
 import en.hiddenbadge.rules.GameState
+import en.hiddenbadge.rules.Outcome
 import en.hiddenbadge.rules.PLAYER_COUNTS
 import en.hiddenbadge.rules.PlayerView
 import en.hiddenbadge.rules.PublicView
 import en.hiddenbadge.rules.playerView
 import en.hiddenbadge.rules.publicView
+import en.hiddenbadge.rules.visibleTo
 
-/** LOBBY is where phones pick seats for a new game. CONFIRM asks before a player is moved. */
-enum class Menu { MAIN, LOBBY, PAUSE, CONFIRM }
+/** LOBBY is where phones pick seats for a new game. CONFIRM asks before a player is moved or leaves. */
+enum class Menu { MAIN, LOBBY, PAUSE, LEAVE, CONFIRM }
 
 sealed interface MenuItem {
     data object Continue : MenuItem
@@ -25,6 +28,11 @@ sealed interface MenuItem {
     /** Opens the question whether to move a player, [ConfirmMove] does it. */
     data class Move(val request: MoveRequest) : MenuItem
     data class ConfirmMove(val request: MoveRequest) : MenuItem
+
+    /** Opens the list of players, [Leave] the question and [ConfirmLeave] puts the player out. */
+    data object SomebodyLeaves : MenuItem
+    data class Leave(val seat: Int) : MenuItem
+    data class ConfirmLeave(val seat: Int) : MenuItem
 }
 
 /**
@@ -39,9 +47,19 @@ class GameSession(
     savedGame: GameState? = null,
     private val onQuit: () -> Unit,
 ) {
+    /** The game on the table. Stays there when it is over, until a new one is wanted. */
+    private var game: GameState? = savedGame
+
     /** The unfinished game, for saving only. */
-    var gameToSave: GameState? = savedGame
+    val gameToSave: GameState? get() = game?.takeIf { it.winner == null }
+    private val isOver: Boolean get() = game?.winner != null
+
+    /** What has happened, the newest last. Only what everybody may know. */
+    var log: List<GameEvent> = emptyList()
         private set
+
+    /** What only some players may know about the last things that happened, by player. */
+    private var news: Map<Int, List<GameEvent>> = emptyMap()
 
     var menu: Menu? = null
         private set
@@ -63,15 +81,18 @@ class GameSession(
     val names: List<String> get() = roster.gameSeats.map { it.name }
 
     /** What everybody may see, or null without a game. */
-    val publicView: PublicView? get() = gameToSave?.publicView()
+    val publicView: PublicView? get() = game?.publicView()
 
     /** What each phone may see on top of [publicView], by its id. Empty unless the game is on the screen. */
     val privateViews: Map<String, PlayerView>
         get() {
-            val game = gameToSave
+            val game = game
             if (game == null || isMenuOpen) return emptyMap()
             return roster.gameSeats.withIndex().associate { (player, seat) -> seat.phoneId to rules.playerView(game, player) }
         }
+
+    /** Cards that [player] has just drawn, taken or lost, as long as the others do not know them. */
+    fun newsFor(player: Int): List<GameEvent> = news[player].orEmpty()
 
     init {
         if (savedGame != null) {
@@ -82,7 +103,42 @@ class GameSession(
         }
     }
 
+    /**
+     * An answer from a phone.
+     *
+     * @param action its place in the legal actions of that player
+     * @return false when it is late or not allowed, then nothing happens
+     */
+    fun act(phoneId: String, questionNumber: Int, action: Int): Boolean {
+        val state = game ?: return false
+        if (isMenuOpen || questionNumber != state.questionNumber) return false
+        val player = roster.gameSeats.indexOfFirst { it.phoneId == phoneId }
+        val chosen = rules.legalActions(state, player).getOrNull(action) ?: return false
+        news = news - player
+        show(rules.act(state, player, questionNumber, chosen))
+        return true
+    }
+
+    private fun show(outcome: Outcome) {
+        game = outcome.state
+        val events = outcome.events.filterIndexed { index, event -> !isRoutine(event, outcome.events.take(index)) }
+        log = (log + events.map { it.visibleTo(null) }).takeLast(LOG_SIZE)
+        for (player in outcome.state.players.indices) {
+            val own = outcome.events.map { it.visibleTo(player) }.filterIndexed { index, it -> it != outcome.events[index].visibleTo(null) }
+            if (own.isNotEmpty()) news = news + (player to own)
+        }
+    }
+
+    /** Things that the table shows anyway, or that happen in every turn. */
+    private fun isRoutine(event: GameEvent, before: List<GameEvent>): Boolean = when (event) {
+        is GameEvent.TurnStarted, is GameEvent.TurnLost, is GameEvent.MarketOpened, is GameEvent.GameWon -> true
+        is GameEvent.Drew -> event.count == 0 || GameEvent.TurnStarted(event.player) in before
+        is GameEvent.Discarded -> (before.lastOrNull() as? GameEvent.WentOut)?.player == event.player
+        else -> false
+    }
+
     fun ok() {
+        if (!isMenuOpen && isOver) return clearTable()
         menuItems.getOrNull(selectedMenuIndex)?.let(::activate)
     }
 
@@ -96,32 +152,42 @@ class GameSession(
 
     fun back() {
         when (menu) {
-            null, Menu.CONFIRM -> openMenu(Menu.PAUSE)
+            null -> if (isOver) clearTable() else openMenu(Menu.PAUSE)
+            Menu.LEAVE, Menu.CONFIRM -> openMenu(Menu.PAUSE)
             Menu.PAUSE -> closeMenu()
-            Menu.LOBBY -> if (gameToSave != null) openMenu(Menu.MAIN) else onQuit()
+            Menu.LOBBY -> if (game != null) openMenu(Menu.MAIN) else onQuit()
             Menu.MAIN -> onQuit()
         }
     }
 
     /** The game has left the screen. */
     fun showMainMenu() {
-        if (gameToSave != null && menu != Menu.LOBBY) openMenu(Menu.MAIN)
+        if (isOver) clearTable()
+        if (game != null && menu != Menu.LOBBY) openMenu(Menu.MAIN)
+    }
+
+    /** Everybody has seen who won. */
+    private fun clearTable() {
+        game = null
+        openMenu(Menu.LOBBY)
     }
 
     /** Must be called after every change of the roster. Starts the game when everybody is ready. */
     fun updatePhones() {
         when (menu) {
             Menu.LOBBY -> if (roster.startGame()) {
-                gameToSave = rules.newGame(roster.gameSeats.size).state
+                log = emptyList()
+                news = emptyMap()
+                show(rules.newGame(roster.gameSeats.size))
                 closeMenu()
             }
             // Keeps what is selected. When it is gone, goes back to the safe first item.
             Menu.PAUSE -> openMenu(Menu.PAUSE, menuItems.getOrNull(selectedMenuIndex))
             Menu.CONFIRM -> {
-                val request = menuItems.firstNotNullOf { (it as? MenuItem.ConfirmMove)?.request }
-                if (request !in roster.moveRequests()) openMenu(Menu.PAUSE)
+                val request = menuItems.firstNotNullOfOrNull { (it as? MenuItem.ConfirmMove)?.request }
+                if (request != null && request !in roster.moveRequests()) openMenu(Menu.PAUSE)
             }
-            Menu.MAIN, null -> Unit
+            Menu.MAIN, Menu.LEAVE, null -> Unit
         }
     }
 
@@ -137,10 +203,12 @@ class GameSession(
             MenuItem.MainMenu -> openMenu(Menu.MAIN)
             MenuItem.Quit -> onQuit()
             MenuItem.Back -> back()
-            is MenuItem.Move -> {
-                menu = Menu.CONFIRM
-                menuItems = listOf(MenuItem.Back, MenuItem.ConfirmMove(item.request))
-                selectedMenuIndex = 0
+            MenuItem.SomebodyLeaves -> openMenu(Menu.LEAVE)
+            is MenuItem.Move -> confirm(MenuItem.ConfirmMove(item.request))
+            is MenuItem.Leave -> confirm(MenuItem.ConfirmLeave(item.seat))
+            is MenuItem.ConfirmLeave -> {
+                show(rules.leave(checkNotNull(game), item.seat - 1))
+                closeMenu()
             }
             is MenuItem.ConfirmMove ->
                 if (roster.confirmMove(item.request)) {
@@ -150,6 +218,12 @@ class GameSession(
                     openMenu(Menu.PAUSE)
                 }
         }
+    }
+
+    private fun confirm(item: MenuItem) {
+        menu = Menu.CONFIRM
+        menuItems = listOf(MenuItem.Back, item)
+        selectedMenuIndex = 0
     }
 
     private fun selectMenuItem(step: Int) {
@@ -169,8 +243,10 @@ class GameSession(
         if (newMenu == Menu.MAIN) roster.resumeGame()
         menuItems = when (newMenu) {
             Menu.MAIN -> listOf(MenuItem.Continue, MenuItem.NewGame, MenuItem.Quit)
-            Menu.LOBBY -> listOf(MenuItem.Players, if (gameToSave != null) MenuItem.MainMenu else MenuItem.Quit)
-            Menu.PAUSE -> listOf(MenuItem.Continue) + roster.moveRequests().map(MenuItem::Move) + MenuItem.MainMenu
+            Menu.LOBBY -> listOf(MenuItem.Players, if (game != null) MenuItem.MainMenu else MenuItem.Quit)
+            Menu.PAUSE -> listOf(MenuItem.Continue) + roster.moveRequests().map(MenuItem::Move) +
+                MenuItem.SomebodyLeaves + MenuItem.MainMenu
+            Menu.LEAVE -> listOf(MenuItem.Back) + checkNotNull(game).alive.map { MenuItem.Leave(it + 1) }
             Menu.CONFIRM -> error("Opened by its item")
         }
         selectedMenuIndex = menuItems.indexOf(selected).coerceAtLeast(0)
@@ -180,5 +256,9 @@ class GameSession(
         menu = null
         menuItems = emptyList()
         selectedMenuIndex = 0
+    }
+
+    private companion object {
+        const val LOG_SIZE = 3
     }
 }

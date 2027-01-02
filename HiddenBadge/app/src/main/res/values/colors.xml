@@ -4,6 +4,7 @@
     <color name="panel">#FF2A3259</color>
     <color name="panel_active">#FF3D4777</color>
     <color name="card">#FFFFF1DC</color>
+    <color name="card_danger">#FFFFC9BA</color>
     <color name="text">#FFFFF1DC</color>
     <color name="text_dim">#FFC9D1F2</color>
     <color name="ink">#FF1E2440</color>

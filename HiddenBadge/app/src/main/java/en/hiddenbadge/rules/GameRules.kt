@@ -35,6 +35,26 @@ class GameRules(private val chance: Chance) {
         }
     }
 
+    /** Why [player] cannot use some cards of their hand in the open decision. */
+    fun refusals(state: GameState, player: Int): Map<Card, Refusal> {
+        val question = state.questions.find { it.player == player } ?: return emptyMap()
+        val usable = legalActions(state, player).mapNotNull {
+            when (it) {
+                is Action.Play -> it.card
+                is Action.Choose -> it.card
+                Action.Pass -> null
+            }
+        }
+        return (state.players[player].hand - usable.toSet()).associateWith { card ->
+            when {
+                question !is Question.PlayCards || card.kind == CardKind.DODGE -> Refusal.NOT_AN_ANSWER
+                card.kind == CardKind.FIRE && !mayFire(state, player) -> Refusal.ALREADY_FIRED
+                card.kind.isEquipment && card.kind != CardKind.HANDCUFFS -> Refusal.ALREADY_HAS_IT
+                else -> Refusal.NO_TARGET
+            }
+        }
+    }
+
     /**
      * Does [action] of [player] and everything that follows, until the next decision.
      *
@@ -54,6 +74,9 @@ class GameRules(private val chance: Chance) {
         return Resolver(state, chance).leave(player)
     }
 
+    private fun mayFire(state: GameState, player: Int): Boolean =
+        state.firesPlayed == 0 || state.players[player].has(CardKind.TWIN_PISTOLS)
+
     private fun playsOf(state: GameState, player: Int, card: Card): List<Action.Play> {
         val me = state.players[player]
         val others = state.othersFrom(player)
@@ -64,10 +87,8 @@ class GameRules(private val chance: Chance) {
         }
         return when (card.kind) {
             CardKind.DODGE -> emptyList()
-            CardKind.FIRE -> {
-                val mayFire = state.firesPlayed == 0 || me.has(CardKind.TWIN_PISTOLS)
-                if (mayFire) at(others.filter { state.distance(player, it) <= me.reach }) else emptyList()
-            }
+            CardKind.FIRE ->
+                if (mayFire(state, player)) at(others.filter { state.distance(player, it) <= me.reach }) else emptyList()
             CardKind.PICKPOCKET -> lootOf(others.filter { state.distance(player, it) == 1 })
             CardKind.SABOTAGE -> lootOf(others)
             CardKind.DUEL -> at(others)

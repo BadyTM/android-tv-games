@@ -685,4 +685,29 @@ class GameRulesTest {
         game.leave(3)
         assertEquals(Side.LAW, game.state.winner)
     }
+
+    @Test
+    fun `every card that cannot be used says why`() {
+        val game = TestGame(
+            TestPlayer(listOf(FIRE, FIRE, DODGE, SPYGLASS, PICKPOCKET, COLA), table = listOf(SKITTISH_HORSE)),
+            hand(DODGE, FIRE, COLA),
+        )
+        fun refusals(player: Int) = game.rules.refusals(game.state, player).mapKeys { it.key.kind }
+        assertEquals(mapOf(DODGE to Refusal.NOT_AN_ANSWER), refusals(0))
+        assertEquals("Only the one who is asked", emptyMap<CardKind, Refusal>(), refusals(1))
+        game.play(FIRE, target = 1)
+        assertEquals(mapOf(FIRE to Refusal.NOT_AN_ANSWER, COLA to Refusal.NOT_AN_ANSWER), refusals(1))
+        game.choose(DODGE)
+        assertEquals(Refusal.ALREADY_FIRED, refusals(0)[FIRE])
+
+        val other = TestGame(
+            TestPlayer(listOf(FIRE, SKITTISH_HORSE, PICKPOCKET, LONG_REVOLVER), table = listOf(SKITTISH_HORSE)),
+            TestPlayer(isOut = true), TestPlayer(table = listOf(SADDLE_RIFLE)), TestPlayer(), TestPlayer(isOut = true),
+            freeAll = true,
+        )
+        val why = other.rules.refusals(other.state, 0).mapKeys { it.key.kind }
+        assertEquals(mapOf(SKITTISH_HORSE to Refusal.ALREADY_HAS_IT), why)
+        val lonely = TestGame(hand(PICKPOCKET, SABOTAGE, HANDCUFFS))
+        assertEquals(setOf(PICKPOCKET, SABOTAGE), lonely.rules.refusals(lonely.state, 0).keys.map { it.kind }.toSet())
+    }
 }

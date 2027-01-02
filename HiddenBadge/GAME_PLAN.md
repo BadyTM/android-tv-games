@@ -272,6 +272,7 @@ The same way helps when the address of the TV changes, because the browser then 
   on when none is left. It is the same for playing a turn, dodging, Duel, Market Day and the last life.
 - Each decision has its own number. An answer must name it, so a late or double tap does nothing,
   and the answer of one player never spoils the tap of another.
+- The phone gets the list of its legal actions and sends back the place of one of them.
 
 ### Page
 
@@ -280,6 +281,14 @@ The same way helps when the address of the TV changes, because the browser then 
 - A card that cannot be played is dimmed and says why. The server refuses it too.
 - The areas of the page have fixed places. Only what has changed is redrawn.
 - The role is shown only while the button is held.
+- A new question ignores taps for a moment, so that a double tap does not answer it too.
+- The last drawn, taken or lost cards are named only to those who may know them. After a restart they are not named again.
+
+### What the TV tells
+
+- In the middle is what is going on, whom the game waits for and the last three things that happened.
+  Market Day shows its cards there.
+- When the game is over, the table stays with all roles and winners. OK or Back opens the seats for a new game.
 
 ## Saving
 
@@ -297,7 +306,7 @@ Copied 1:1 with tests. Only the changes below are expected. When something else 
 | `ui/PlayerName`                         | 1:1                                                                                               | Package. It has no test of its own in Ludo                                                                                                                                                                                  |
 | `NameDialog`                            | 1:1                                                                                               | Not copied. Everybody types the name on their own phone                                                                                                                                                                     |
 | `HttpRequest` in `PhoneServer`          | 1:1                                                                                               | Package, header `X-HiddenBadge`                                                                                                                                                                                             |
-| `remote/PhoneServer`, `PhoneServerTest` | Socket, threads, waiting requests, checks of the address stay                                     | State for each phone instead of one, a version for each phone, number of the decision instead of the game version, seats and requests to move. Without `PieceColor`, `/color` and left and right. Port 8081 instead of 8080. One `onChange` instead of a callback for each action. Choices in the game come in phase 3 |
+| `remote/PhoneServer`, `PhoneServerTest` | Socket, threads, waiting requests, checks of the address stay                                     | State for each phone instead of one, a version for each phone, number of the decision instead of the game version, seats and requests to move. Without `PieceColor`, `/color` and left and right. Port 8081 instead of 8080. One `onChange` instead of a callback for each action. `/act` sends an answer and says at once whether it was accepted |
 | `remote/PhoneRoster`, `PhoneRosterTest` | Before the game                                                                                   | 7 players instead of `PLAYER_COUNTS`, no `REST`. During a game seats are locked and saved. Also has the names, the requests to move and a lock, because more threads use it                                                 |
 | `remote/PhoneState`                     | Only `quote()`                                                                                    | The rest is written again as public and private views                                                                                                                                                                       |
 | `res/raw/phone.html`                    | `request()`, `listen()`, id, `escape()`, waking up after unlocking, redrawing only changes, names | Own screens. Keys in the storage start with `hiddenbadge-`                                                                                                                                                                  |
@@ -349,10 +358,10 @@ Small ones. After each one stop and tell Mirek what to try.
 
 ### Phase 3: playable
 
-- [ ] Playing cards and answering on the phone, explained cards and refusals
-- [ ] The table on the TV: turn, lives, equipment, distance, piles, what happens, winners
-- [ ] Pause, a player who leaves, screensaver
-- [ ] Saved after every action
+- [x] Playing cards and answering on the phone, explained cards and refusals
+- [x] The table on the TV: turn, lives, equipment, distance, piles, what happens, winners
+- [x] Pause, a player who leaves, screensaver
+- [x] Saved after every action
 
 **Check:** a whole game of 4 and one of 7 without characters, with a restart in the middle.
 

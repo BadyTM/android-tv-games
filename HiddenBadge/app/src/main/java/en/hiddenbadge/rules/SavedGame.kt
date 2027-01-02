@@ -2,7 +2,7 @@ package en.hiddenbadge.rules
 
 /** Turns a game into a text and back, so it can be stored after every action. The text has all the secrets. */
 object SavedGame {
-    private const val VERSION = "2"
+    private const val VERSION = "3"
     private const val NOBODY = "-"
 
     fun encode(state: GameState): String = listOf(
@@ -19,6 +19,7 @@ object SavedGame {
                 .plus(it.character ?: NOBODY).joinToString(":")
         },
         encodeCards(state.peeked),
+        state.changeNumber,
     ).joinToString(";")
 
     /** Returns null for text that is damaged, from another version, or not a playable game. */
@@ -29,7 +30,7 @@ object SavedGame {
     }
 
     private fun decodeParts(parts: List<String>): GameState {
-        require(parts.size == 10 && parts[0] == VERSION)
+        require(parts.size == 11 && parts[0] == VERSION)
         return GameState(
             current = parts[1].toInt(),
             firesPlayed = parts[2].toInt(),
@@ -40,6 +41,7 @@ object SavedGame {
             agenda = parts[7].split(",").map(::decodeStep),
             players = parts[8].split("/").map(::decodePlayer),
             peeked = decodeCards(parts[9]),
+            changeNumber = parts[10].toInt(),
         )
     }
 
@@ -61,7 +63,9 @@ object SavedGame {
     private fun encodeCards(cards: List<Card>): String = cards.joinToString(",") { "${ALL_CARDS.indexOf(it)}" }
 
     private fun decodeCards(text: String): List<Card> =
-        if (text.isEmpty()) emptyList() else text.split(",").map { requireNotNull(ALL_CARDS.getOrNull(it.toInt())) }
+        if (text.isEmpty()) emptyList() else text.split(",").map { cardAt(it.toInt()) }
+
+    private fun cardAt(index: Int): Card = requireNotNull(ALL_CARDS.getOrNull(index))
 
     private fun encodeStep(step: Step): String = when (step) {
         Step.CheckBomb -> "bomb"
@@ -74,7 +78,9 @@ object SavedGame {
         is Question.PutBack -> "back:${step.player}"
         is Question.PlayCards -> "play:${step.player}"
         is Question.DiscardExtra -> "discard:${step.player}"
-        is Question.DodgeShot -> "dodge:${step.player}:${step.by}:${step.kind}"
+        is Question.PickFlip ->
+            "flip:${step.player}:${ALL_CARDS.indexOf(step.first)}:${step.reason}:${ALL_CARDS.indexOf(step.second)}"
+        is Question.DodgeShot -> "dodge:${step.player}:${step.by}:${step.kind}:${step.dodges}"
         is Question.AnswerAmbush -> "ambush:${step.player}:${step.by}"
         is Question.AnswerDuel -> "duel:${step.player}:${step.opponent}:${step.startedBy}"
         is Question.TakeFromMarket -> "market:${step.player}"
@@ -96,7 +102,8 @@ object SavedGame {
             "back" -> Question.PutBack(seat(1))
             "play" -> Question.PlayCards(seat(1))
             "discard" -> Question.DiscardExtra(seat(1))
-            "dodge" -> Question.DodgeShot(seat(1), seat(2), kind())
+            "flip" -> Question.PickFlip(seat(1), kind(), cardAt(seat(2)), cardAt(seat(4)))
+            "dodge" -> Question.DodgeShot(seat(1), seat(2), kind(), dodges = seat(4))
             "ambush" -> Question.AnswerAmbush(seat(1), seat(2))
             "duel" -> Question.AnswerDuel(seat(1), seat(2), seat(3))
             "market" -> Question.TakeFromMarket(seat(1))
@@ -116,6 +123,7 @@ object SavedGame {
             cards.size == ALL_CARDS.size && cards.toSet().size == ALL_CARDS.size &&
             state.current in players.indices &&
             state.firesPlayed >= 0 &&
+            state.questionNumber <= state.changeNumber &&
             state.winner == null &&
             players.all(::isPlayerValid) &&
             isAgendaValid(state)
@@ -136,7 +144,14 @@ object SavedGame {
             is Question.PutBack -> state.peeked.isNotEmpty()
             is Question.DiscardExtra -> state.players.getOrNull(question.player)?.run { hand.size > lives } == true
             is Question.TakeFromMarket -> state.market.isNotEmpty()
-            is Question.SaveLife -> state.alive.size > 2
+            is Question.SaveLife ->
+                state.alive.size > 2 || state.players.getOrNull(question.player)?.character == Character.SCRAP_HATTIE
+            is Question.PickFlip ->
+                if (question.reason == CardKind.WATER_TROUGH) {
+                    (state.agenda.getOrNull(1) as? Question.DodgeShot)?.player == question.player
+                } else {
+                    question.player == state.current
+                }
             else -> true
         }
         return isQuestionValid &&
@@ -152,7 +167,11 @@ object SavedGame {
         fun isShot(kind: CardKind) = kind == CardKind.FIRE || kind == CardKind.CROSSFIRE
         return when (step) {
             is Step.Shot -> areOpponents(step.player, step.by) && isShot(step.kind)
-            is Question.DodgeShot -> areOpponents(step.player, step.by) && isShot(step.kind)
+            is Question.PickFlip ->
+                step.player in state.alive && state.players[step.player].has(step.reason) &&
+                    step.reason in listOf(CardKind.BOMB, CardKind.HANDCUFFS, CardKind.WATER_TROUGH) &&
+                    state.discard.containsAll(listOf(step.first, step.second)) && step.first != step.second
+            is Question.DodgeShot -> areOpponents(step.player, step.by) && isShot(step.kind) && step.dodges in 1..2
             is Question.AnswerAmbush -> areOpponents(step.player, step.by)
             is Question.AnswerDuel ->
                 areOpponents(step.player, step.opponent) && step.startedBy in listOf(step.player, step.opponent)

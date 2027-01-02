@@ -14,14 +14,33 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         return finish()
     }
 
+    /** Scrap Hattie trades cards while somebody else is asked. */
+    fun patchOutOfTurn(player: Int, action: Action.ChooseTwo): Outcome {
+        patch(player, action)
+        return finish()
+    }
+
     fun answer(question: Question, action: Action): Outcome {
         val player = question.player
         val card = (action as? Action.Choose)?.card
+        if (action is Action.ChooseTwo && question !is Question.DodgeShot) {
+            patch(player, action)
+            if (question is Question.SaveLife && state.players[player].lives > 0) {
+                nextStep()
+                afterLostLives(player, question.lost, question.by)
+            }
+            return finish()
+        }
         nextStep() // Questions that are asked again put themselves back.
         when (question) {
             is Question.DrawFirst ->
                 if (action is Action.DrawFrom) {
                     steal(player, action.target, loot = null)
+                    draw(player, 1)
+                } else if (card != null) {
+                    state = state.copy(discard = state.discard - card)
+                    change(player) { it.copy(hand = it.hand + card) }
+                    events += GameEvent.TookDiscard(player, card)
                     draw(player, 1)
                 } else {
                     draw(player, 2)
@@ -43,7 +62,15 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 discardFromHand(player, card!!)
                 events += GameEvent.Discarded(player, listOf(card))
             }
-            is Question.DodgeShot -> if (card == null) hurt(player, 1, question.by) else answerWith(player, card)
+            is Question.PickFlip -> settleFlip(player, question.reason, card)
+            is Question.DodgeShot -> when (action) {
+                is Action.Choose -> answerWith(player, action.card)
+                is Action.ChooseTwo -> {
+                    answerWith(player, action.first)
+                    answerWith(player, action.second)
+                }
+                else -> hurt(player, 1, question.by)
+            }
             is Question.AnswerAmbush -> if (card == null) hurt(player, 1, question.by) else answerWith(player, card)
             is Question.AnswerDuel ->
                 if (card == null) {
@@ -63,7 +90,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 } else {
                     answerWith(player, card)
                     gainLife(player)
-                    if (state.players[player].lives < 1) addSteps(question) else drawForLostLives(player, question.lost)
+                    if (state.players[player].lives < 1) addSteps(question) else afterLostLives(player, question.lost, question.by)
                 }
         }
         return finish()
@@ -73,11 +100,10 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun finish(): Outcome {
         while (state.winner == null) {
             val step = state.agenda.first()
-            if (isBetweenCards(step)) fillEmptyHand()
+            if (step.isBetweenCards) fillEmptyHand()
             if (step is Question && !isPointless(step)) break
             nextStep()
             when (step) {
-                // With two players left everybody knows that a Cola gives nothing, so nobody is asked.
                 is Question.SaveLife -> putOut(step.player, step.by)
                 is Question -> Unit
                 else -> resolve(step)
@@ -87,26 +113,21 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             state = state.copy(agenda = emptyList())
             events += GameEvent.GameWon(it)
         }
-        return Outcome(state.copy(questionNumber = state.questionNumber + 1), events)
-    }
-
-    /** True when no card is being played. */
-    private fun isBetweenCards(step: Step): Boolean = when (step) {
-        Step.CheckBomb, Step.CheckHandcuffs, Step.Draw, Step.NextTurn,
-        is Question.DrawFirst, is Question.PutBack, is Question.PlayCards, is Question.DiscardExtra,
-        -> true
-        Step.CloseMarket, is Step.Shot, is Question.DodgeShot, is Question.AnswerAmbush, is Question.AnswerDuel,
-        is Question.TakeFromMarket, is Question.SaveLife,
-        -> false
+        val number = state.changeNumber + 1
+        return Outcome(state.copy(questionNumber = number, changeNumber = number), events)
     }
 
     /** Only what everybody can see may decide this, never the cards in a hand. */
     private fun isPointless(question: Question): Boolean = when (question) {
         is Question.DiscardExtra -> state.players[question.player].run { hand.size <= lives }
         is Question.TakeFromMarket -> state.market.isEmpty()
-        is Question.SaveLife -> state.alive.size == 2
+        // With two players left a Cola gives nothing. Scrap Hattie can still trade cards, and everybody sees how many she has.
+        is Question.SaveLife -> state.alive.size == 2 && !canPatchLastLife(question.player)
         else -> false
     }
+
+    private fun canPatchLastLife(player: Int): Boolean =
+        state.players[player].run { character == Character.SCRAP_HATTIE && hand.size >= 2 * (1 - lives) }
 
     private fun resolve(step: Step) {
         val player = state.current
@@ -119,8 +140,12 @@ internal class Resolver(private var state: GameState, private val chance: Chance
             is Step.Shot -> {
                 val target = state.players[step.player]
                 val troughs = listOf(target.character == Character.TILLY_TUBBS, target.has(CardKind.WATER_TROUGH)).count { it }
-                val dodged = (1..troughs).any { flip(step.player, CardKind.WATER_TROUGH) { it?.isHearts == true } }
-                if (!dodged) addSteps(Question.DodgeShot(step.player, step.by, step.kind))
+                val isHard = step.kind == CardKind.FIRE && state.players[step.by].character == Character.IRON_GRETA
+                addSteps(Question.DodgeShot(step.player, step.by, step.kind, dodges = if (isHard) 2 else 1))
+                // Each trough that helps takes one needed Dodge away.
+                repeat(troughs) {
+                    if ((state.agenda.first() as? Question.DodgeShot)?.player == step.player) flip(step.player, CardKind.WATER_TROUGH)
+                }
             }
             is Question -> error("Questions are answered by players")
         }
@@ -151,6 +176,15 @@ internal class Resolver(private var state: GameState, private val chance: Chance
                 } else {
                     draw(player, 2)
                 }
+            Character.GRIT_CALLAHAN ->
+                if (state.discard.isNotEmpty()) addSteps(Question.DrawFirst(player)) else draw(player, 2)
+            Character.MADAME_VESPER -> {
+                val cards = takeFromDeck(2)
+                give(player, cards)
+                val second = cards.getOrNull(1) ?: return
+                events += GameEvent.Revealed(player, second)
+                if (second.isRed) draw(player, 1)
+            }
             Character.PENNY_LEDGER -> {
                 val cards = takeFromDeck(PEEKED_CARDS)
                 if (cards.size == PEEKED_CARDS) {
@@ -171,8 +205,12 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     }
 
     private fun checkBomb(player: Int) {
-        val bomb = state.players[player].table.find { it.kind == CardKind.BOMB } ?: return
-        if (flip(player, CardKind.BOMB) { it?.explodes != true }) {
+        if (state.players[player].has(CardKind.BOMB)) flip(player, CardKind.BOMB)
+    }
+
+    private fun settleBomb(player: Int, isGood: Boolean) {
+        val bomb = state.players[player].table.first { it.kind == CardKind.BOMB }
+        if (isGood) {
             val next = state.othersFrom(player).first()
             change(player) { it.copy(table = it.table - bomb) }
             change(next) { it.copy(table = it.table + bomb) }
@@ -184,9 +222,11 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     }
 
     private fun checkHandcuffs(player: Int) {
-        val handcuffs = state.players[player].table.find { it.kind == CardKind.HANDCUFFS } ?: return
-        val isFree = flip(player, CardKind.HANDCUFFS) { it?.isHearts == true }
-        discardFromTable(player, handcuffs)
+        if (state.players[player].has(CardKind.HANDCUFFS)) flip(player, CardKind.HANDCUFFS)
+    }
+
+    private fun settleHandcuffs(player: Int, isFree: Boolean) {
+        discardFromTable(player, state.players[player].table.first { it.kind == CardKind.HANDCUFFS })
         if (!isFree) {
             state = state.copy(agenda = listOf(Step.NextTurn))
             events += GameEvent.TurnLost(player)
@@ -205,7 +245,7 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         }
         discardFromHand(player, card)
         when (card.kind) {
-            CardKind.FIRE -> {
+            CardKind.FIRE, CardKind.DODGE -> {
                 state = state.copy(firesPlayed = state.firesPlayed + 1)
                 addSteps(Step.Shot(target!!, player, CardKind.FIRE))
             }
@@ -272,11 +312,27 @@ internal class Resolver(private var state: GameState, private val chance: Chance
     private fun hurt(player: Int, count: Int, by: Int?) {
         change(player) { it.copy(lives = it.lives - count) }
         events += GameEvent.LivesLost(player, count)
-        if (state.players[player].lives < 1) addSteps(Question.SaveLife(player, by, count)) else drawForLostLives(player, count)
+        if (state.players[player].lives < 1) addSteps(Question.SaveLife(player, by, count)) else afterLostLives(player, count, by)
     }
 
-    private fun drawForLostLives(player: Int, count: Int) {
-        if (state.players[player].character == Character.OLD_EZRA) draw(player, count)
+    /** Powers of those who have lost lives and stay in the game. */
+    private fun afterLostLives(player: Int, count: Int, by: Int?) {
+        when (state.players[player].character) {
+            Character.OLD_EZRA -> draw(player, count)
+            // Whoever is responsible may have left in the meantime, then the hand is empty.
+            Character.THORN_AVERY -> repeat(count) {
+                if (by != null && state.players[by].hand.isNotEmpty()) steal(player, by, loot = null)
+            }
+            else -> Unit
+        }
+    }
+
+    /** Scrap Hattie gets 1 life for two cards. */
+    private fun patch(player: Int, cards: Action.ChooseTwo) {
+        discardFromHand(player, cards.first)
+        discardFromHand(player, cards.second)
+        events += GameEvent.Patched(player, listOf(cards.first, cards.second))
+        gainLife(player)
     }
 
     private fun putOut(player: Int, by: Int?) {
@@ -330,11 +386,31 @@ internal class Resolver(private var state: GameState, private val chance: Chance
         events += GameEvent.Drew(player, cards.size, cards)
     }
 
-    /** Returns whether the flip helped. [isGood] gets null when there is no card left. */
-    private fun flip(player: Int, reason: CardKind, isGood: (Card?) -> Boolean): Boolean {
-        val card = takeFromDeck(1).firstOrNull()
-        if (card != null) state = state.copy(discard = state.discard + card)
-        return isGood(card).also { events += GameEvent.Flipped(player, reason, card, it) }
+    /** Two-Coin Tobias flips two cards. He picks one of them when it matters, the others see that too. */
+    private fun flip(player: Int, reason: CardKind) {
+        val isDouble = state.players[player].character == Character.TWO_COIN_TOBIAS
+        val cards = takeFromDeck(if (isDouble) 2 else 1)
+        state = state.copy(discard = state.discard + cards)
+        if (cards.size == 2) events += GameEvent.TurnedUp(player, cards)
+        if (cards.size == 2 && reason.isHelpedBy(cards[0]) != reason.isHelpedBy(cards[1])) {
+            addSteps(Question.PickFlip(player, reason, cards[0], cards[1]))
+        } else {
+            settleFlip(player, reason, cards.firstOrNull())
+        }
+    }
+
+    private fun settleFlip(player: Int, reason: CardKind, card: Card?) {
+        val isGood = reason.isHelpedBy(card)
+        events += GameEvent.Flipped(player, reason, card, isGood)
+        when (reason) {
+            CardKind.BOMB -> settleBomb(player, isGood)
+            CardKind.HANDCUFFS -> settleHandcuffs(player, isGood)
+            else -> if (isGood) {
+                val shot = state.agenda.first() as Question.DodgeShot
+                nextStep()
+                if (shot.dodges > 1) addSteps(shot.copy(dodges = shot.dodges - 1))
+            }
+        }
     }
 
     private fun discardFromHand(player: Int, card: Card) {

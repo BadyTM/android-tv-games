@@ -5,6 +5,8 @@ import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.PlayerView
 import en.hiddenbadge.rules.PublicView
 import en.hiddenbadge.rules.Question
+import en.hiddenbadge.rules.face
+import en.hiddenbadge.rules.isHelpedBy
 import en.hiddenbadge.ui.GameSession
 import en.hiddenbadge.ui.Menu
 
@@ -38,6 +40,7 @@ object PhoneState {
         "hand" to view.hand.map { it.kind.name },
         "refusals" to view.hand.map { view.refusals[it]?.name },
         "distances" to view.distances,
+        "number" to view.number,
         "question" to view.question?.let { Raw(encodeQuestion(it, view)) },
         "actions" to view.actions.map { Raw(encodeAction(it, view)) },
         "news" to news.map { Raw(encodeNews(it, view.player)) },
@@ -47,6 +50,7 @@ object PhoneState {
         val (type, by) = when (question) {
             is Question.DrawFirst -> "DRAW" to null
             is Question.PutBack -> "PUT_BACK" to null
+            is Question.PickFlip -> "FLIP" to null
             is Question.PlayCards -> "PLAY" to null
             is Question.DiscardExtra -> "DISCARD" to null
             is Question.DodgeShot -> question.kind.name to question.by
@@ -55,7 +59,15 @@ object PhoneState {
             is Question.TakeFromMarket -> "MARKET" to null
             is Question.SaveLife -> "SAVE" to null
         }
-        return json("number" to view.questionNumber, "type" to type, "by" to by?.plus(1), "missing" to view.missingLives)
+        val flip = question as? Question.PickFlip
+        return json(
+            "type" to type,
+            "by" to by?.plus(1),
+            "missing" to view.missingLives,
+            "dodges" to (question as? Question.DodgeShot)?.dodges,
+            "reason" to flip?.reason?.name,
+            "flips" to flip?.run { listOf(first, second) }?.map { Raw(json("face" to it.face, "good" to flip.reason.isHelpedBy(it))) },
+        )
     }
 
     /** The page sends back the place of an action in the list. One without a card and a target passes. */
@@ -63,6 +75,7 @@ object PhoneState {
         val card = when (action) {
             is Action.Play -> action.card
             is Action.Choose -> action.card
+            is Action.ChooseTwo -> action.first
             is Action.DrawFrom, Action.Pass -> null
         }
         val place = view.hand.indexOf(card).takeIf { it >= 0 }
@@ -73,6 +86,7 @@ object PhoneState {
             "take" to card?.kind?.name.takeIf { place == null },
             "target" to target?.plus(1),
             "loot" to play?.loot?.kind?.name,
+            "second" to (action as? Action.ChooseTwo)?.let { view.hand.indexOf(it.second) },
         )
     }
 

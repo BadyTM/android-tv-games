@@ -17,4 +17,11 @@ val Character.look: CharacterLook
         Character.TILLY_TUBBS -> CharacterLook(R.string.character_tilly_tubbs, R.string.power_tilly_tubbs)
         Character.PENNY_LEDGER -> CharacterLook(R.string.character_penny_ledger, R.string.power_penny_ledger)
         Character.CROW_ABERNATHY -> CharacterLook(R.string.character_crow_abernathy, R.string.power_crow_abernathy)
+        Character.SCRAP_HATTIE -> CharacterLook(R.string.character_scrap_hattie, R.string.power_scrap_hattie)
+        Character.MADAME_VESPER -> CharacterLook(R.string.character_madame_vesper, R.string.power_madame_vesper)
+        Character.DUCKING_DALE -> CharacterLook(R.string.character_ducking_dale, R.string.power_ducking_dale)
+        Character.THORN_AVERY -> CharacterLook(R.string.character_thorn_avery, R.string.power_thorn_avery)
+        Character.TWO_COIN_TOBIAS -> CharacterLook(R.string.character_two_coin_tobias, R.string.power_two_coin_tobias)
+        Character.GRIT_CALLAHAN -> CharacterLook(R.string.character_grit_callahan, R.string.power_grit_callahan)
+        Character.IRON_GRETA -> CharacterLook(R.string.character_iron_greta, R.string.power_iron_greta)
     }

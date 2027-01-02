@@ -32,6 +32,10 @@ class SavedGameTest {
         assertContinues(TestGame(hand(FIRE), doc).pass(), Question.DrawFirst::class.java)
         val penny = TestPlayer(character = Character.PENNY_LEDGER)
         assertContinues(TestGame(TestPlayer(), penny).pass(), Question.PutBack::class.java)
+        val tobias = TestPlayer(table = listOf(WATER_TROUGH), character = Character.TWO_COIN_TOBIAS)
+        assertContinues(TestGame(hand(FIRE), tobias, top = listOf(HEARTS, CLUBS)).play(FIRE, 1), Question.PickFlip::class.java)
+        val greta = TestPlayer(listOf(FIRE), character = Character.IRON_GRETA)
+        assertContinues(TestGame(greta, hand(DODGE, DODGE)).play(FIRE, 1), Question.DodgeShot::class.java)
         assertContinues(
             TestGame(TestPlayer(List(3) { FIRE }, lives = 1)).pass(),
             Question.DiscardExtra::class.java,
@@ -48,7 +52,7 @@ class SavedGameTest {
             assertNotEquals("The test changed nothing", valid, text)
             assertNull(text, SavedGame.decode(text))
         }
-        listOf("", "nonsense", ";;;;;;;;", "$valid;", valid.replaceFirst("2;", "1;")).forEach(::assertDamaged)
+        listOf("", "nonsense", ";;;;;;;;", "$valid;", valid.replaceFirst("3;", "2;")).forEach(::assertDamaged)
         for (length in valid.indices) assertNull(SavedGame.decode(valid.take(length)))
         val parts = valid.split(";")
         fun with(index: Int, text: String) = parts.toMutableList().also { it[index] = text }.joinToString(";")

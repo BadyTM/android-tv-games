@@ -4,7 +4,7 @@ Western card game with secret roles for 4 to 7 players. The TV is the shared
 table, every player plays on their own phone. Shared TV and environment rules
 are in `../CLAUDE.md`. Rules of the game, privacy and phases are in `GAME_PLAN.md`.
 
-**State: phase 4 done. Whole games can be played, with the first nine characters.** `SoundPlayer` below is the target.
+**State: phase 5 done. Whole games can be played, with all characters.** `SoundPlayer` below is the target.
 
 ## Exceptions from the shared rules
 - The remote controls only the menu, settings, pause and moving a player to
@@ -54,6 +54,8 @@ Every difference is written down in `GAME_PLAN.md`. Don't change Ludo from here.
 ## Commands
 Run from this folder (in PowerShell use `.\gradlew`):
 - Tests: `./gradlew testDebugUnitTest`
+- Balance of the characters: set `HIDDEN_BADGE_GAMES=40000` and run
+  `./gradlew testDebugUnitTest --tests '*BalanceTest' -i`. Takes half a minute and prints a table.
 - Debug APK: `./gradlew assembleDebug`
 - Install to the running emulator: `./gradlew installDebug`. To the stick only when Mirek asks.
 

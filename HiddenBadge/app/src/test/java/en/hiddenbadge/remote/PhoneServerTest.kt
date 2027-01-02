@@ -1,6 +1,7 @@
 package en.hiddenbadge.remote
 
 import en.hiddenbadge.rules.CardKind
+import en.hiddenbadge.rules.Character
 import en.hiddenbadge.rules.FOUR_ROLES
 import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.GameRules
@@ -339,7 +340,7 @@ class PhoneServerTest {
 
     // Playing
 
-    private fun String.questionNumber() = substringAfter("\"question\":{\"number\":").substringBefore(",").toInt()
+    private fun String.questionNumber() = substringAfter("\"number\":").substringBefore(",").toInt()
 
     private fun String.actionCount() = Regex(""""card":(null|\d+),"take"""").findAll(this).count()
 
@@ -400,6 +401,22 @@ class PhoneServerTest {
     }
 
     @Test
+    fun `Scrap Hattie can trade cards while another phone is asked`() {
+        val hattie = TestPlayer(listOf(CardKind.FIRE, CardKind.COLA), lives = 2, character = Character.SCRAP_HATTIE)
+        val table = tableWith(TestGame(hand(CardKind.FIRE), hattie, roles = FOUR_ROLES).state)
+        val asked = table.state(ids[0])
+        val own = table.state(ids[1])
+        assertTrue(own, "\"question\":null" in own)
+        assertEquals(1, own.actionCount())
+        for (id in listOf(ids[2], ids[3])) assertEquals(0, table.state(id).actionCount())
+        assertOk(table.send("POST /act?n=${own.questionNumber()}&a=0", ids[1]))
+        assertStatus(409, table.send("POST /act?n=${own.questionNumber()}&a=0", ids[1]))
+        table.show()
+        assertEquals(3, table.session.publicView!!.players[1].lives)
+        assertOk(table.send("POST /act?n=${asked.questionNumber()}&a=${asked.actionCount() - 1}", ids[0]))
+    }
+
+    @Test
     fun `a stolen card is named only to both players`() {
         val stolen = card("H 9 DODGE")
         val test = TestGame(hand(CardKind.PICKPOCKET), TestPlayer(), roles = FOUR_ROLES)
@@ -409,7 +426,7 @@ class PhoneServerTest {
         )
         val table = tableWith(state)
         val question = table.state(ids[0])
-        assertTrue(question, """{"card":0,"take":null,"target":2,"loot":null}""" in question)
+        assertTrue(question, """{"card":0,"take":null,"target":2,"loot":null,"second":null}""" in question)
         assertOk(table.send("POST /act?n=${question.questionNumber()}&a=0", ids[0]))
         table.show()
         assertTrue(""""news":[{"type":"TOOK","who":2,"cards":["DODGE"]}]""" in table.state(ids[0]))

@@ -10,7 +10,7 @@ rooted in this folder. Never run `git init` inside a game folder.
 | Folder | What it is | Status |
 |---|---|---|
 | `Ludo` | Ludo-style board game ("Člověče, nezlob se") for 2 to 6 players | Phase 6 |
-| `HiddenBadge` | Western card game with secret roles for 4 to 7 players, each on their own phone | Phase 4, playable with 9 of 16 characters |
+| `HiddenBadge` | Western card game with secret roles for 4 to 7 players, each on their own phone | Phase 5, playable with all characters |
 
 Read the project's own `CLAUDE.md` and `GAME_PLAN.md` before working in it.
 Work only in the project the task is about.

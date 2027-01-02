@@ -37,13 +37,13 @@ class ViewsTest {
         assertEquals(game.state.players[0].hand, mine.hand)
         assertEquals(Role.MARSHAL, mine.role)
         assertEquals(game.actions(0), mine.actions)
-        assertEquals(game.state.questionNumber, mine.questionNumber)
+        assertEquals(game.state.questionNumber, mine.number)
         assertEquals(listOf(null, 1, 2, 2, 1), mine.distances)
 
         val other = game.rules.playerView(game.state, 1)
         assertEquals(Role.BANDIT, other.role)
         assertNull(other.question)
-        assertNull(other.questionNumber)
+        assertNull(other.number)
         assertEquals(emptyList<Action>(), other.actions)
     }
 

@@ -54,6 +54,11 @@
     <string name="event_drew">%1$s draws %2$d cards</string>
     <string name="event_played">%1$s plays %2$s</string>
     <string name="event_played_on">%1$s plays %2$s on %3$s</string>
+    <string name="event_fired_dodge">%1$s plays Dodge as Fire on %2$s</string>
+    <string name="event_turned_up">%1$s flips two cards, %2$s and %3$s</string>
+    <string name="event_revealed">%1$s shows %2$s, %3$s</string>
+    <string name="event_took_discard">%1$s takes %2$s from the discard pile</string>
+    <string name="event_patched">%1$s trades 2 cards for 1 life</string>
     <string name="event_answered">%1$s answers with %2$s</string>
     <string name="event_trough_good">%1$s flips %2$s, the Water Trough helps</string>
     <string name="event_trough_bad">%1$s flips %2$s, the Water Trough does not help</string>
@@ -122,4 +127,18 @@
     <string name="power_penny_ledger">Picks 2 of 3 cards</string>
     <string name="character_crow_abernathy">Crow Abernathy</string>
     <string name="power_crow_abernathy">Gets cards of the fallen</string>
+    <string name="character_scrap_hattie">Scrap Hattie</string>
+    <string name="power_scrap_hattie">Trades 2 cards for a life</string>
+    <string name="character_madame_vesper">Madame Vesper</string>
+    <string name="power_madame_vesper">Third card after a red one</string>
+    <string name="character_ducking_dale">Ducking Dale</string>
+    <string name="power_ducking_dale">Fire and Dodge are the same</string>
+    <string name="character_thorn_avery">Thorn Avery</string>
+    <string name="power_thorn_avery">Takes a card when hurt</string>
+    <string name="character_two_coin_tobias">Two-Coin Tobias</string>
+    <string name="power_two_coin_tobias">Flips 2 cards, picks one</string>
+    <string name="character_grit_callahan">Grit Callahan</string>
+    <string name="power_grit_callahan">May draw the top discard</string>
+    <string name="character_iron_greta">Iron Greta</string>
+    <string name="power_iron_greta">Only 2 Dodges stop her Fire</string>
 </resources>

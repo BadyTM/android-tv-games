@@ -106,9 +106,15 @@ class TestGame(
 
     fun act(action: Action) = apply { update(rules.act(state, waitingFor, state.questionNumber, action)) }
 
+    /** Scrap Hattie trades her first two cards for a life, also when somebody else is asked. */
+    fun patch(player: Int) = apply {
+        val action = actions(player).first { it is Action.ChooseTwo }
+        update(rules.act(state, player, state.numberFor(player), action))
+    }
+
     fun leave(player: Int) = apply { update(rules.leave(state, player)) }
 
-    fun assertRefused(action: Action, player: Int = waitingFor, number: Int = state.questionNumber) {
+    fun assertRefused(action: Action, player: Int = waitingFor, number: Int = state.numberFor(player)) {
         assertThrows(IllegalArgumentException::class.java) { rules.act(state, player, number, action) }
     }
 

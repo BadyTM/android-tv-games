@@ -46,7 +46,7 @@ data class PublicView(
  * What one player may know on top of [PublicView].
  *
  * @property question the open decision of this player, null when the game waits for somebody else
- * @property questionNumber has to be sent back with the answer, null without a question
+ * @property number has to be sent back with the action, null when there is none to choose from
  * @property peeked cards from the top of the deck, one of which has to go back
  * @property refusals why cards of the hand cannot be used in the open decision. Empty without one
  * @property distances how far this player sees the others, by seat. Null for those who are out and for oneself
@@ -58,7 +58,7 @@ data class PlayerView(
     val hand: List<Card>,
     val peeked: List<Card>,
     val question: Question?,
-    val questionNumber: Int?,
+    val number: Int?,
     val actions: List<Action>,
     val refusals: Map<Card, Refusal>,
     val distances: List<Int?>,
@@ -96,14 +96,15 @@ fun GameState.publicView(): PublicView {
 fun GameRules.playerView(state: GameState, player: Int): PlayerView {
     val question = state.questions.find { it.player == player }
     val me = state.players[player]
+    val actions = legalActions(state, player)
     return PlayerView(
         player = player,
         role = me.role,
         hand = me.hand,
         peeked = if (question is Question.PutBack) state.peeked else emptyList(),
         question = question,
-        questionNumber = question?.let { state.questionNumber },
-        actions = legalActions(state, player),
+        number = state.numberFor(player).takeIf { actions.isNotEmpty() },
+        actions = actions,
         refusals = refusals(state, player),
         distances = state.distancesFrom(player),
         missingLives = if (question is Question.SaveLife) 1 - me.lives else 0,
@@ -116,6 +117,8 @@ private fun GameState.distancesFrom(player: Int): List<Int?> = players.indices.m
 
 private fun GameState.cardInPlay(question: Question): CardInPlay? = when (question) {
     is Question.DodgeShot -> CardInPlay(question.kind, question.by, question.player)
+    // For a trough, the shot is under it.
+    is Question.PickFlip -> (agenda.getOrNull(1) as? Question.DodgeShot)?.let(::cardInPlay)
     is Question.AnswerAmbush -> CardInPlay(CardKind.AMBUSH, question.by, question.player)
     is Question.AnswerDuel -> {
         val challenged = if (question.player == question.startedBy) question.opponent else question.player

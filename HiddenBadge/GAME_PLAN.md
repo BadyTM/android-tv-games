@@ -145,7 +145,7 @@ Checked each time somebody is out:
 
 ### Characters
 
-Our own cast. Not balanced yet, phase 5 measures it with simulated games.
+Our own cast. How often they win is measured under "Balance".
 This table decides, the pictures in `docs/` follow it.
 
 Approved:
@@ -168,6 +168,26 @@ Approved:
 | Grit Callahan   | 4     | His first draw can be the top discard                                                             |
 | Iron Greta      | 4     | It takes two Dodges to stop her Fire                                                              |
 | Crow Abernathy  | 4     | Collects all cards of anyone who is eliminated                                                    |
+
+### Balance
+
+Measured by `BalanceTest` with 40 000 games of each size. The players are simple programs that know only
+what a real player would. 1.00 means winning as often as the average of the same role in a game of the same size.
+
+| Character       | Wins | Character       | Wins |
+| --------------- | ---- | --------------- | ---- |
+| Old Ezra        | 1.18 | Two-Coin Tobias | 1.00 |
+| Doc Marigold    | 1.13 | Mayor Bellamy   | 0.99 |
+| Madame Vesper   | 1.05 | Ducking Dale    | 0.97 |
+| Tilly Tubbs     | 1.04 | Penny Ledger    | 0.97 |
+| Iron Greta      | 1.02 | Quickdraw Quinn | 0.95 |
+| Scrap Hattie    | 1.01 | Shadow Sorrel   | 0.92 |
+| Crow Abernathy  | 1.01 | Thorn Avery     | 0.88 |
+| Farsight Finn   | 1.00 | Grit Callahan   | 0.86 |
+
+- Nobody is far off, so the powers stay as they are. The test fails below 0.70 or above 1.35.
+- Callahan wins as often when he never uses his power. The top discard is rarely worth taking.
+- People play differently, so this cannot replace real games.
 
 ## Unclear situations
 
@@ -207,6 +227,9 @@ Approved:
 | Somebody thinks for too long                                    | No time limit. The TV shows who the game waits for                                                                                                                          |
 | Crow Abernathy is out himself                                   | His cards are discarded as usual                                                                                                                                            |
 | Penny Ledger leaves while looking at the cards                  | All three go back on top of the deck in the same order                                                                                                                      |
+| Scrap Hattie out of turn                                        | The player on turn can still answer, unless her trade took one of their choices away, such as the last cards to steal                                                       |
+| Two-Coin Tobias and two flips that mean the same                | Not asked, because everybody can see that it does not matter                                                                                                                |
+| A trough of Two-Coin Tobias against Iron Greta                  | The flip he picks counts as one Dodge at most                                                                                                                               |
 | No characters yet (phases 1 to 3)                               | Everybody has 4 lives, the Marshal 5                                                                                                                                        |
 | When the discard pile is shuffled                               | Only when a card is needed and the deck is empty                                                                                                                            |
 | What a flip without a card means                                | The bomb does not explode and goes on, Handcuffs take the turn, the trough does not help                                                                                    |
@@ -272,6 +295,7 @@ The same way helps when the address of the TV changes, because the browser then 
 
 - The state has a list of open decisions: who, what for, and which answers are legal. The game goes
   on when none is left. It is the same for playing a turn, dodging, Duel, Market Day and the last life.
+- Scrap Hattie may also act when nobody asks her. Her actions have numbers of their own.
 - Each decision has its own number. An answer must name it, so a late or double tap does nothing,
   and the answer of one player never spoils the tap of another.
 - The phone gets the list of its legal actions and sends back the place of one of them.
@@ -378,8 +402,8 @@ Small ones. After each one stop and tell Mirek what to try.
 
 ### Phase 5: characters, second half
 
-- [ ] Dale, Vesper, Tobias, Hattie, Greta, Avery, Callahan
-- [ ] Simulated games show no character that wins far more or less often than others
+- [x] Dale, Vesper, Tobias, Hattie, Greta, Avery, Callahan
+- [x] Simulated games show no character that wins far more or less often than others
 
 **Check:** the same again, with the new ones.
 

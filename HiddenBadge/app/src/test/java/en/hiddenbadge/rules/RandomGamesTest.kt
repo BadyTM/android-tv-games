@@ -1,5 +1,6 @@
 package en.hiddenbadge.rules
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -11,6 +12,12 @@ class RandomGamesTest {
     private companion object {
         const val GAMES = 1000
         const val MAX_ACTIONS = 20_000
+    }
+
+    /** Games do not depend on each other, so they are played at the same time. */
+    private fun forGames(count: Int, play: (players: Int, seed: Int) -> Unit) {
+        val games = PLAYER_COUNTS.flatMap { players -> (1..count).map { players to it } }
+        games.parallelStream().forEach { (players, seed) -> play(players, seed) }
     }
 
     /** Calls [onStep] for the start and after each action. */
@@ -26,8 +33,11 @@ class RandomGamesTest {
             outcome = if (mayLeave && random.nextInt(100) == 0) {
                 rules.leave(state, state.alive.random(random))
             } else {
-                val player = state.questions.single().player
-                rules.act(state, player, state.questionNumber, rules.legalActions(state, player).random(random))
+                val asked = state.questions.single().player
+                // Scrap Hattie may act out of turn.
+                val other = state.alive.find { it != asked && rules.legalActions(state, it).isNotEmpty() }
+                val player = if (other != null && random.nextInt(10) == 0) other else asked
+                rules.act(state, player, state.numberFor(player), rules.legalActions(state, player).random(random))
             }
             onStep(rules, outcome, random)
         }
@@ -36,25 +46,25 @@ class RandomGamesTest {
 
     @Test
     fun `thousands of games end and always have 80 cards`() {
-        val winners = mutableMapOf<Side, Int>()
-        for (players in PLAYER_COUNTS) for (seed in 1..GAMES) {
+        val winners = ConcurrentHashMap<Side, Int>()
+        forGames(GAMES) { players, seed ->
             val end = playGame(players, seed, mayLeave = false) { _, outcome, _ -> assertValid(outcome.state) }
             assertEquals(emptyList<Step>(), end.agenda)
             winners.merge(end.winner!!, 1, Int::plus)
         }
-        assertEquals("Every side wins sometimes", Side.entries.toSet(), winners.keys)
+        assertEquals("Every side wins sometimes", Side.entries.toSet(), winners.keys.toSet())
     }
 
     @Test
     fun `games with players who leave end too`() {
-        for (players in PLAYER_COUNTS) for (seed in 1..GAMES) {
+        forGames(GAMES) { players, seed ->
             playGame(players, seed, mayLeave = true) { _, outcome, _ -> assertValid(outcome.state) }
         }
     }
 
     @Test
     fun `every state survives saving`() {
-        for (players in PLAYER_COUNTS) for (seed in 1..50) {
+        forGames(50) { players, seed ->
             playGame(players, seed, mayLeave = seed % 2 == 0) { _, outcome, _ ->
                 val loaded = SavedGame.decode(SavedGame.encode(outcome.state))
                 assertEquals(outcome.state.takeIf { it.winner == null }, loaded)
@@ -65,7 +75,7 @@ class RandomGamesTest {
     /** Whatever a player cannot know is changed at random. If a view changed with it, it would leak. */
     @Test
     fun `views do not depend on anything secret`() {
-        for (players in PLAYER_COUNTS) for (seed in 1..50) {
+        forGames(50) { players, seed ->
             playGame(players, seed, mayLeave = false) { rules, outcome, _ ->
                 val state = outcome.state
                 if (state.winner != null) return@playGame // All roles are public after the end.
@@ -82,7 +92,7 @@ class RandomGamesTest {
 
     @Test
     fun `events show foreign cards only when they are face up`() {
-        for (players in PLAYER_COUNTS) for (seed in 1..50) {
+        forGames(50) { players, seed ->
             playGame(players, seed, mayLeave = false) { _, outcome, _ ->
                 for (viewer in listOf(null) + outcome.state.players.indices) for (event in outcome.events) {
                     when (val seen = event.visibleTo(viewer)) {
@@ -116,7 +126,11 @@ class RandomGamesTest {
                             if (event.reason == CardKind.WATER_TROUGH && before!!.players[event.player].table.none { it.kind == event.reason }) {
                                 seen += who(event.player)
                             }
-                        is GameEvent.Stolen -> if (before!!.questions.single() is Question.DrawFirst) seen += who(event.by)
+                        is GameEvent.Stolen -> {
+                            if (before!!.questions.single() is Question.DrawFirst) seen += who(event.by)
+                            val isRevenge = outcome.events.take(index).any { it is GameEvent.LivesLost && it.player == event.by }
+                            if (isRevenge) seen += who(event.by)
+                        }
                         is GameEvent.Drew -> {
                             if (before?.questions?.single() is Question.PutBack) seen += who(event.player)
                             if (event.count == 1 && who(event.player) == Character.MAYOR_BELLAMY) seen += who(event.player)
@@ -124,11 +138,18 @@ class RandomGamesTest {
                         is GameEvent.Played -> {
                             val old = before!!.players[event.player]
                             val isFire = event.card.kind == CardKind.FIRE
+                            if (event.card.kind == CardKind.DODGE) seen += who(event.player)
                             if (isFire && before!!.firesPlayed > 0 && !old.has(CardKind.TWIN_PISTOLS)) seen += who(event.player)
                         }
+                        is GameEvent.Patched -> seen += who(event.player)
+                        is GameEvent.Revealed -> seen += who(event.player)
+                        is GameEvent.TurnedUp -> seen += who(event.player)
+                        is GameEvent.TookDiscard -> seen += who(event.player)
                         else -> Unit
                     }
                 }
+                val shot = state.questions.singleOrNull() as? Question.DodgeShot
+                if (shot?.dodges == 2) seen += who(shot.by)
                 for (player in state.alive) for (other in state.othersFrom(player)) {
                     val plain = state.copy(players = state.players.map { it.copy(character = null) }).distance(player, other)
                     if (state.distance(player, other) > plain) seen += who(other)
@@ -152,7 +173,16 @@ class RandomGamesTest {
         if (state.winner == null) {
             val rules = GameRules(FixedChance())
             for (player in state.players.indices) {
-                val usable = rules.legalActions(state, player).mapNotNull { (it as? Action.Play)?.card ?: (it as? Action.Choose)?.card }
+                val isShot = state.questions.single() is Question.DodgeShot
+                val usable = rules.legalActions(state, player).flatMap {
+                    when (it) {
+                        is Action.Play -> listOf(it.card)
+                        is Action.Choose -> listOf(it.card)
+                        // Trading cards for a life does not count.
+                        is Action.ChooseTwo -> if (isShot) listOf(it.first, it.second) else emptyList()
+                        else -> emptyList()
+                    }
+                }
                 val refused = rules.refusals(state, player).keys
                 val isAsked = state.questions.single().player == player
                 // A card is either usable or says why not.

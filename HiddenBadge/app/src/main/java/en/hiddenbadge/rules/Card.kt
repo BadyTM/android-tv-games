@@ -41,8 +41,32 @@ enum class CardKind(val isEquipment: Boolean = false, val reach: Int? = null) {
 /** No two cards are equal, so a card is its own identity. [value] is 2 to 14, where 14 is the ace. */
 data class Card(val kind: CardKind, val suit: Suit, val value: Int) {
     val isHearts: Boolean get() = suit == Suit.HEARTS
+    val isRed: Boolean get() = suit == Suit.HEARTS || suit == Suit.DIAMONDS
     val explodes: Boolean get() = suit == Suit.SPADES && value in 2..9
 }
+
+/** Such as 10♥. The selector after the suit keeps it from becoming a color picture. */
+val Card.face: String
+    get() {
+        val name = when (value) {
+            11 -> "J"
+            12 -> "Q"
+            13 -> "K"
+            14 -> "A"
+            else -> value.toString()
+        }
+        val sign = when (suit) {
+            Suit.SPADES -> "♠"
+            Suit.HEARTS -> "♥"
+            Suit.DIAMONDS -> "♦"
+            Suit.CLUBS -> "♣"
+        }
+        return "$name$sign\uFE0E"
+    }
+
+/** Whether a flip of [card] for this equipment is good for its owner. Null is no card left. */
+fun CardKind.isHelpedBy(card: Card?): Boolean =
+    if (this == CardKind.BOMB) card?.explodes != true else card?.isHearts == true
 
 /** All 80 cards in the order of the table in GAME_PLAN.md. */
 val ALL_CARDS: List<Card> = listOf(

@@ -106,16 +106,17 @@ class GameSession(
     /**
      * An answer from a phone.
      *
+     * @param number [PlayerView.number] that the phone has got
      * @param action its place in the legal actions of that player
      * @return false when it is late or not allowed, then nothing happens
      */
-    fun act(phoneId: String, questionNumber: Int, action: Int): Boolean {
+    fun act(phoneId: String, number: Int, action: Int): Boolean {
         val state = game ?: return false
-        if (isMenuOpen || questionNumber != state.questionNumber) return false
         val player = roster.gameSeats.indexOfFirst { it.phoneId == phoneId }
+        if (isMenuOpen || player < 0 || number != state.numberFor(player)) return false
         val chosen = rules.legalActions(state, player).getOrNull(action) ?: return false
         news = news - player
-        show(rules.act(state, player, questionNumber, chosen))
+        show(rules.act(state, player, number, chosen))
         return true
     }
 
@@ -133,6 +134,7 @@ class GameSession(
     private fun isRoutine(event: GameEvent, before: List<GameEvent>): Boolean = when (event) {
         is GameEvent.TurnStarted, is GameEvent.TurnLost, is GameEvent.MarketOpened, is GameEvent.GameWon -> true
         is GameEvent.Drew -> event.count == 0 || event.count == 2 && GameEvent.TurnStarted(event.player) in before
+        is GameEvent.LifeGained -> before.lastOrNull() is GameEvent.Patched
         is GameEvent.Discarded -> (before.lastOrNull() as? GameEvent.WentOut)?.player == event.player
         else -> false
     }

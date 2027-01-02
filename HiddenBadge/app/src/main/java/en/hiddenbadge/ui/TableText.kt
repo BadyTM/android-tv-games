@@ -2,13 +2,12 @@ package en.hiddenbadge.ui
 
 import android.content.Context
 import en.hiddenbadge.R
-import en.hiddenbadge.rules.Card
 import en.hiddenbadge.rules.CardKind
 import en.hiddenbadge.rules.GameEvent
 import en.hiddenbadge.rules.PublicView
 import en.hiddenbadge.rules.Role
 import en.hiddenbadge.rules.Side
-import en.hiddenbadge.rules.Suit
+import en.hiddenbadge.rules.face
 
 /**
  * Sentences about the table, made only from what everybody may know.
@@ -45,11 +44,17 @@ class TableText(private val context: Context, private val nameOf: (Int) -> Strin
             else text(R.string.event_drew, nameOf(event.player), event.count)
         is GameEvent.Played -> {
             val target = event.target
-            if (target == null) text(R.string.event_played, nameOf(event.player), nameOf(event.card.kind))
+            // Only Ducking Dale plays a Dodge.
+            if (event.card.kind == CardKind.DODGE && target != null) text(R.string.event_fired_dodge, nameOf(event.player), nameOf(target))
+            else if (target == null) text(R.string.event_played, nameOf(event.player), nameOf(event.card.kind))
             else text(R.string.event_played_on, nameOf(event.player), nameOf(event.card.kind), nameOf(target))
         }
         is GameEvent.Answered -> text(R.string.event_answered, nameOf(event.player), nameOf(event.card.kind))
-        is GameEvent.Flipped -> text(flip(event), nameOf(event.player), event.card?.let(::face) ?: text(R.string.event_no_card))
+        is GameEvent.Flipped -> text(flip(event), nameOf(event.player), event.card?.face ?: text(R.string.event_no_card))
+        is GameEvent.TurnedUp -> text(R.string.event_turned_up, nameOf(event.player), event.cards[0].face, event.cards[1].face)
+        is GameEvent.Revealed -> text(R.string.event_revealed, nameOf(event.player), event.card.face, nameOf(event.card.kind))
+        is GameEvent.TookDiscard -> text(R.string.event_took_discard, nameOf(event.player), nameOf(event.card.kind))
+        is GameEvent.Patched -> text(R.string.event_patched, nameOf(event.player))
         is GameEvent.LivesLost ->
             if (event.count == 1) text(R.string.event_lost_one, nameOf(event.player))
             else text(R.string.event_lost, nameOf(event.player), event.count)
@@ -95,24 +100,6 @@ class TableText(private val context: Context, private val nameOf: (Int) -> Strin
         CardKind.BOMB -> if (event.succeeded) R.string.event_bomb_good else R.string.event_bomb_bad
         CardKind.HANDCUFFS -> if (event.succeeded) R.string.event_handcuffs_good else R.string.event_handcuffs_bad
         else -> if (event.succeeded) R.string.event_trough_good else R.string.event_trough_bad
-    }
-
-    /** Such as 10♥. The selector after the suit keeps it from becoming a color picture. */
-    private fun face(card: Card): String {
-        val value = when (card.value) {
-            11 -> "J"
-            12 -> "Q"
-            13 -> "K"
-            14 -> "A"
-            else -> card.value.toString()
-        }
-        val suit = when (card.suit) {
-            Suit.SPADES -> "♠"
-            Suit.HEARTS -> "♥"
-            Suit.DIAMONDS -> "♦"
-            Suit.CLUBS -> "♣"
-        }
-        return "$value$suit\uFE0E"
     }
 
     private fun text(id: Int, vararg values: Any): String = context.getString(id, *values)

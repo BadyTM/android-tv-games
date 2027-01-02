@@ -20,6 +20,14 @@ data class PlayerState(
     val reach: Int get() = weapon?.kind?.reach ?: DEFAULT_REACH
 
     fun has(kind: CardKind): Boolean = table.any { it.kind == kind }
+
+    /** Whether [card] can be used as [kind]. Fire and Dodge are the same for Ducking Dale. */
+    fun canUse(card: Card, kind: CardKind): Boolean =
+        card.kind == kind || character == Character.DUCKING_DALE && card.kind in SHOOTING && kind in SHOOTING
+
+    private companion object {
+        val SHOOTING = listOf(CardKind.FIRE, CardKind.DODGE)
+    }
 }
 
 /**
@@ -34,7 +42,9 @@ data class PlayerState(
  * @property firesPlayed Fire cards played in this turn
  * @property agenda what is still to happen, the next step is first. Between two actions it starts
  * with a [Question]. Empty when the game is over
- * @property questionNumber number of the open decision, different for each one
+ * @property questionNumber number of the open decision, different for each one. It stays the same while
+ * the player has the same choices, so that what others do never spoils their answer
+ * @property changeNumber goes up with every action of anybody
  */
 data class GameState(
     val players: List<PlayerState>,
@@ -46,9 +56,13 @@ data class GameState(
     val firesPlayed: Int = 0,
     val agenda: List<Step> = emptyList(),
     val questionNumber: Int = 0,
+    val changeNumber: Int = questionNumber,
 ) {
     /** Open decisions. So far there is never more than one. */
     val questions: List<Question> get() = listOfNotNull(agenda.firstOrNull() as? Question)
+
+    /** What an action of [player] has to name, see [GameRules.act]. */
+    fun numberFor(player: Int): Int = if (questions.any { it.player == player }) questionNumber else changeNumber
 
     val alive: List<Int> get() = players.indices.filter { !players[it].isOut }
 
@@ -65,6 +79,13 @@ data class GameState(
                 else -> null
             }
         }
+
+    /** Scrap Hattie may trade cards for a life in any turn, but not in the middle of a card unless she is dying. */
+    fun mayPatch(player: Int): Boolean {
+        val step = agenda.firstOrNull() ?: return false
+        return players[player].run { character == Character.SCRAP_HATTIE && !isOut && lives < maxLives && hand.size >= 2 } &&
+            (step.isBetweenCards || step is Question.SaveLife && step.player == player)
+    }
 
     /** Everybody else in the game, clockwise from [player]. */
     fun othersFrom(player: Int): List<Int> =

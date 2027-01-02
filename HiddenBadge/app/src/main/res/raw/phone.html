@@ -62,6 +62,7 @@ svg { fill: none; stroke: #C2452D; stroke-width: 2; stroke-linecap: round; strok
 #card p { margin: 0; font-size: 17px; line-height: 1.35; }
 #card em { display: block; margin-top: 6px; font-style: normal; font-weight: 700; }
 #list h2 { margin: 4px 0 0; font-size: 18px; font-weight: 400; color: #C9D1F2; }
+#hand .chosen { box-shadow: 0 0 0 5px #FFB347; }
 #list .chosen { box-shadow: inset 0 0 0 3px #FFB347; }
 /* Always in reach of a thumb, also under many cards. */
 #buttons { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 12px; margin-top: auto; padding: 10px 0; background: #1E2340; }
@@ -157,6 +158,13 @@ const CHARACTERS = {
   TILLY_TUBBS: ["Tilly Tubbs", "You always have a Water Trough. It adds up with a real one", "Always has a Water Trough, which adds up with a real one"],
   PENNY_LEDGER: ["Penny Ledger", "You see the top three cards, keep two and put one back", "Sees the top three cards, keeps two and puts one back"],
   CROW_ABERNATHY: ["Crow Abernathy", "You get all cards of everybody who is out", "Gets all cards of everybody who is out"],
+  SCRAP_HATTIE: ["Scrap Hattie", "You may discard 2 cards to get 1 life, also in turns of others", "May discard 2 cards to get 1 life, also in turns of others"],
+  MADAME_VESPER: ["Madame Vesper", "Your second draw is shown. If it is red, you draw one more", "The second draw is shown. If it is red, they draw one more"],
+  DUCKING_DALE: ["Ducking Dale", "You can use Fire cards as Dodges and Dodges as Fire cards", "Can use Fire cards as Dodges and Dodges as Fire cards"],
+  THORN_AVERY: ["Thorn Avery", "You take a random card from the hand of whoever hurts you", "Takes a random card from the hand of whoever hurts them"],
+  TWO_COIN_TOBIAS: ["Two-Coin Tobias", "You flip two cards instead of one and pick the result", "Flips two cards instead of one and picks the result"],
+  GRIT_CALLAHAN: ["Grit Callahan", "Your first draw can be the top of the discard pile", "The first draw can be the top of the discard pile"],
+  IRON_GRETA: ["Iron Greta", "It takes two Dodges to stop your Fire cards", "It takes two Dodges to stop their Fire cards"],
 };
 const SIDES = { LAW: "The law wins", BANDITS: "The Bandits win", DRIFTER: "The Drifter wins" };
 const QUIET_TIME = 600; // A new question ignores taps that were meant for the last one.
@@ -168,7 +176,8 @@ let isTyping = false;  // The name was changed but not sent yet.
 let isHolding = false; // The role is shown only while the button is held.
 let poll = null;
 let opened = null;     // The card that was tapped: { item, target, loot }.
-let victim = null;     // Whose hand the first card of the turn comes from.
+let picked = null;     // Place of an action picked from a list: whose hand to draw from, or which flip counts.
+let pair = null;       // Places of the cards picked to be discarded together, when that is open.
 let chosen = null;     // Place of the action that the big button does.
 let isSending = false;
 let isReading = false; // The list of characters is open.
@@ -290,11 +299,12 @@ function showTable(who) {
     who: who + `<small>${isPublic ? ROLES[player.role] + " · " : ""}${player.out ? "Out of the game" : player.lives + " of " + player.maxLives + " lives"}</small>`,
     role: isPublic || isHolding ? "You are the " + ROLES[me.role] : "Hold to see role",
   };
-  const now = JSON.stringify([me.question && me.question.number, me.hand]);
+  const now = JSON.stringify([me.question && me.number, me.hand]);
   if (now !== situation) {
     situation = now;
     opened = null;
-    victim = null;
+    picked = null;
+    pair = null;
     isReading = false;
     quietUntil = Date.now() + QUIET_TIME;
   }
@@ -307,23 +317,61 @@ function showTable(who) {
       hint: SIDES[s.table.winner] + ". The TV can start a new game",
     });
   }
+  if (pair) return showPair(head);
   if (opened) return showCard(head);
 
+  const type = me.question && me.question.type;
   const pass = me.actions.findIndex(action => action.card === null && action.take === null && action.target === null);
   if (pass >= 0) chosen = pass;
-  const offered = me.actions.flatMap((action, i) => action.take ? [cardButton("t" + i, action.take, CARDS[action.take][2], false)] : []);
+  const offered = type === "FLIP" ? [] : me.actions.flatMap((action, i) => action.take ? [cardButton("t" + i, action.take, CARDS[action.take][2], false)] : []);
   const hand = me.hand.map((kind, i) => cardButton("h" + i, kind, refusal(i) || CARDS[kind][2], !!refusal(i)));
-  const drawing = me.question && me.question.type === "DRAW" ? me.actions.filter(action => action.target) : [];
-  if (victim) chosen = me.actions.findIndex(action => action.target === victim);
+  const row = (i, name, note) => option("pick", i, name, note, i === picked, true);
+  const rows = me.actions.flatMap((action, i) => {
+    if (type === "FLIP") return [row(i, me.question.flips[i].face, flipResult(me.question.reason, me.question.flips[i].good))];
+    return type === "DRAW" && action.target ? [row(i, nameOf(action.target), handSize(action.target))] : [];
+  });
+  if (me.actions.some(isPair)) {
+    rows.push(type === "FIRE" ? option("pair", 1, "Play 2 Dodges", "stops the shot", false, true) : option("pair", 1, "Discard 2 cards", "gives you 1 life", false, true));
+  }
+  if (picked !== null) chosen = picked;
   draw({
     ...head,
     ...ask(),
-    list: drawing.map(({ target }) => option("victim", target, nameOf(target), handSize(target), target === victim, true)).join(""),
+    list: rows.join(""),
     news: me.news.map(tell).join("<br>") || "&nbsp;", // Keeps the cards in their place.
     hand: offered.concat(hand).join(""),
     mine: player.table.length ? "In front of you: " + player.table.map(cardName).join(", ") : "",
-    ok: pass < 0 ? "" : victim ? "Take a card" : { DRAW: "Draw both from the deck", PLAY: "End turn", SAVE: "Give up" }[me.question.type] || "Lose 1 life",
-    quiet: !victim,
+    ok: type === "FLIP" ? "Use this flip" : pass < 0 ? "" : picked !== null ? "Take a card" : { DRAW: "Draw both from the deck", PLAY: "End turn", SAVE: "Give up" }[type] || "Lose 1 life",
+    canOk: chosen !== null,
+    quiet: picked === null,
+  });
+}
+
+const isPair = action => action.second !== null;
+
+function flipResult(reason, isGood) {
+  if (reason === "BOMB") return isGood ? "the Bomb goes on" : "you lose 3 lives";
+  if (reason === "HANDCUFFS") return isGood ? "you are free" : "you lose the turn";
+  return isGood ? "dodges for you" : "does not help";
+}
+
+/** Two cards that are discarded together. */
+function showPair(head) {
+  const { me } = news;
+  const pairs = me.actions.filter(isPair);
+  const isShot = me.question && me.question.type === "FIRE";
+  const [first, second] = [...pair].sort((a, b) => a - b);
+  const found = me.actions.findIndex(action => isPair(action) && action.card === first && action.second === second);
+  chosen = found < 0 ? null : found;
+  const canPick = place => pairs.some(action => action.card === place || action.second === place);
+  draw({
+    ...head,
+    title: "Pick 2 cards",
+    hint: !pairs.length ? "Wait until the card on the table is finished" : isShot ? "Both are needed to stop the shot" : "They are discarded and you get 1 life",
+    hand: me.hand.map((kind, i) => cardButton("h" + i, kind, pair.includes(i) ? "✓ Picked" : CARDS[kind][2], !canPick(i), pair.includes(i))).join(""),
+    ok: isShot ? "Play both" : "Get 1 life",
+    canOk: chosen !== null,
+    back: "Back",
   });
 }
 
@@ -344,29 +392,41 @@ function showCharacters(head) {
   });
 }
 
-const cardButton = (item, kind, text, isDim) =>
-  `<button data-item="${item}"${isDim ? ' class="dim"' : ""}><b>${cardName(kind)}</b>${icon(kind)}<span>${text}</span></button>`;
+const cardButton = (item, kind, text, isDim, isChosen = false) =>
+  `<button data-item="${item}"${isDim ? ' class="dim"' : isChosen ? ' class="chosen"' : ""}><b>${cardName(kind)}</b>${icon(kind)}<span>${text}</span></button>`;
 
 /** What the game wants from this player, or whom it waits for. */
 function ask() {
   const { you, me, s } = news;
   const { players, current, waitingFor } = s.table;
-  const { type, by, missing } = me.question || {};
+  const { type, by, missing, dodges, reason } = me.question || {};
   const extra = me.hand.length - players[you - 1].lives;
   const hasTrough = players[you - 1].table.includes("WATER_TROUGH");
-  const isTilly = players[you - 1].character === "TILLY_TUBBS";
+  const { character } = players[you - 1];
+  const isTilly = character === "TILLY_TUBBS";
+  const isDale = character === "DUCKING_DALE";
+  const isHattie = character === "SCRAP_HATTIE";
+  const isOnlyTwo = players.filter(player => !player.out).length === 2;
+  const dodge = isDale ? "a Dodge or a Fire card" : "a Dodge";
+  const fire = isDale ? "a Fire card or a Dodge" : "a Fire card";
+  const isGreta = by && players[by - 1].character === "IRON_GRETA";
   const troughNote = hasTrough && isTilly ? "Neither trough helped. " : hasTrough || isTilly ? "The Water Trough did not help. " : "";
   switch (type) {
-    case "DRAW": return { title: "Draw 2 cards", hint: "The first one can come from a hand, at random" };
+    case "DRAW": return { title: "Draw 2 cards", hint: character === "GRIT_CALLAHAN" ? "The first one can be the top of the discard pile" : "The first one can come from a hand, at random" };
+    case "FLIP": return { title: "Pick a flip", hint: "For the " + cardName(reason) };
     case "PUT_BACK": return { title: "Put one card back", hint: "You keep the other two. It goes on top of the deck" };
     case "PLAY": return { title: "Your turn", hint: "Tap a card to see more" };
     case "DISCARD": return { title: "Discard " + extra + (extra === 1 ? " card" : " cards"), hint: "You can keep as many as you have lives" };
-    case "FIRE": return { title: nameOf(by) + " shoots at you", hint: troughNote + "Play a Dodge or lose 1 life" };
-    case "CROSSFIRE": return { title: "Crossfire from " + nameOf(by), hint: troughNote + "Play a Dodge or lose 1 life" };
-    case "AMBUSH": return { title: "Ambush by " + nameOf(by), hint: "Discard a Fire card or lose 1 life" };
-    case "DUEL": return { title: "Duel with " + nameOf(by), hint: "Discard a Fire card or lose 1 life" };
+    case "FIRE": {
+      const hint = dodges === 2 ? troughNote + "Play two Dodges or lose 1 life" : isGreta ? "A trough helped. Play one more Dodge or lose 1 life" : troughNote + `Play ${dodge} or lose 1 life`;
+      return { title: nameOf(by) + " shoots at you", hint };
+    }
+    case "CROSSFIRE": return { title: "Crossfire from " + nameOf(by), hint: troughNote + `Play ${dodge} or lose 1 life` };
+    case "AMBUSH": return { title: "Ambush by " + nameOf(by), hint: `Discard ${fire} or lose 1 life` };
+    case "DUEL": return { title: "Duel with " + nameOf(by), hint: `Discard ${fire} or lose 1 life` };
     case "MARKET": return { title: "Market Day", hint: me.actions.length === 1 ? "Take the last open card" : "Take one of the " + me.actions.length + " open cards" };
-    case "SAVE": return { title: "You are losing your last life", hint: "Play " + missing + (missing === 1 ? " Cola" : " Colas") + " to stay in the game" };
+    case "SAVE": if (isHattie) return { title: "You are losing your last life", hint: `You need ${missing}. Discard 2 cards for each${isOnlyTwo ? "" : " or play a Cola"}` };
+    return { title: "You are losing your last life", hint: "Play " + missing + (missing === 1 ? " Cola" : " Colas") + " to stay in the game" };
   }
   const others = waitingFor.filter(seat => seat !== current);
   return {
@@ -391,11 +451,12 @@ function refusal(place) {
   if (!reason) return "";
   if (reason === "ALREADY_FIRED") return "Only one Fire card in a turn";
   if (reason === "ALREADY_HAS_IT") return "You already have one on the table";
+  if (reason === "NEEDS_TWO") return "You need two to stop this";
   if (reason === "NO_TARGET") {
-    return { FIRE: "Nobody is in your reach", PICKPOCKET: "Nobody at distance 1 has a card", HANDCUFFS: "Nobody can get them now" }[kind] || "Nobody has a card";
+    return { FIRE: "Nobody is in your reach", DODGE: "Nobody is in your reach", PICKPOCKET: "Nobody at distance 1 has a card", HANDCUFFS: "Nobody can get them now" }[kind] || "Nobody has a card";
   }
   if (type === "PLAY") return "Only when somebody shoots at you";
-  if (type === "MARKET" || type === "PUT_BACK") return "In your hand";
+  if (type === "MARKET" || type === "PUT_BACK" || type === "FLIP") return "In your hand";
   if (type === "DRAW") return "First draw your cards";
   if (kind === "DODGE") return "Does not help now";
   if (kind === "FIRE" || kind === "COLA") return "Not an answer to this";
@@ -407,7 +468,7 @@ function tooFar(kind, seat) {
   const { me, s } = news;
   const distance = me.distances[seat - 1];
   if (kind === "HANDCUFFS") return s.table.players[seat - 1].role === "MARSHAL" ? "never the Marshal" : "already has them";
-  if (kind === "FIRE" || kind === "PICKPOCKET" && distance > 1) return "too far, distance " + distance;
+  if (kind === "FIRE" || kind === "DODGE" || kind === "PICKPOCKET" && distance > 1) return "too far, distance " + distance;
   return "no cards";
 }
 
@@ -418,7 +479,7 @@ function showCard(head) {
   const place = Number(item.slice(1));
   const isOffered = item[0] === "t";
   const kind = isOffered ? me.actions[place].take : me.hand[place];
-  const plays = me.actions.map((action, i) => ({ ...action, i })).filter(action => isOffered ? action.i === place : action.card === place);
+  const plays = me.actions.map((action, i) => ({ ...action, i })).filter(action => !isPair(action) && (isOffered ? action.i === place : action.card === place));
   const type = me.question && me.question.type;
 
   let list = "";
@@ -450,7 +511,7 @@ function showCard(head) {
     ...head,
     card: `${icon(kind)}<div><b>${cardName(kind)}</b><p>${CARDS[kind][3]}${note ? `<em>${note}</em>` : ""}</p></div>`,
     list,
-    ok: plays.length ? { MARKET: "Take", PUT_BACK: "Put back", DISCARD: "Discard" }[type] || "Play" : "",
+    ok: plays.length ? { MARKET: "Take", DRAW: "Take", PUT_BACK: "Put back", DISCARD: "Discard" }[type] || "Play" : "",
     canOk: chosen !== null,
     back: "Back",
   });
@@ -461,11 +522,11 @@ const option = (key, value, name, note, isChosen, isPossible) =>
 
 /** Sends the chosen action. The new state comes by itself. */
 async function answer() {
-  const { question } = news.me;
-  if (chosen === null || !question || isSending || Date.now() < quietUntil) return;
+  const { number } = news.me;
+  if (chosen === null || number === null || isSending || Date.now() < quietUntil) return;
   isSending = true;
   try {
-    await request("/act?n=" + question.number + "&a=" + chosen, "POST", 4000);
+    await request("/act?n=" + number + "&a=" + chosen, "POST", 4000);
   } catch { } // Refused when it was late. The newest state is on its way.
   isSending = false;
 }
@@ -529,6 +590,7 @@ $("ok").onclick = async () => {
 $("back").onclick = () => {
   if (isAtTable()) {
     opened = null;
+    pair = null;
     isReading = false;
     show();
   } else if (isInLobby()) {
@@ -542,10 +604,15 @@ $("back").onclick = () => {
 $("list").onclick = async event => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
-  const { seat, move, target, loot, victim: from } = button.dataset;
-  if (from && isAtTable()) {
-    victim = victim === Number(from) ? null : Number(from); // A second tap takes it back.
+  const { seat, move, target, loot, pick, pair: isPairing } = button.dataset;
+  if (pick && isAtTable()) {
+    picked = picked === Number(pick) ? null : Number(pick); // A second tap takes it back.
     return show();
+  }
+  if (isPairing && isAtTable()) {
+    pair = [];
+    show();
+    return scrollTo(0, 0);
   }
   if (opened && isAtTable()) {
     if (target) opened = { item: opened.item, target: Number(target) };
@@ -570,7 +637,17 @@ $("power").onclick = () => {
 $("hand").onclick = event => {
   const button = event.target.closest("button");
   if (!button || !isAtTable()) return;
-  opened = { item: button.dataset.item };
+  const { item } = button.dataset;
+  const place = Number(item.slice(1));
+  const { question, actions } = news.me;
+  if (pair) {
+    if (pair.includes(place)) pair = pair.filter(it => it !== place);
+    else if (!button.classList.contains("dim")) pair = pair.slice(-1).concat(place);
+    return show();
+  }
+  // A Dodge that does not help alone.
+  if (question && question.type === "FIRE" && actions.some(it => isPair(it) && (it.card === place || it.second === place))) pair = [place];
+  else opened = { item };
   show();
   scrollTo(0, 0);
 };

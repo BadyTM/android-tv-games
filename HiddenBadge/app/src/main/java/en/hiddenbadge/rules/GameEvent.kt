@@ -13,6 +13,18 @@ sealed interface GameEvent {
 
     /** A flip for [reason], which is equipment of [player]. [card] is null when there was none left. */
     data class Flipped(val player: Int, val reason: CardKind, val card: Card?, val succeeded: Boolean) : GameEvent
+
+    /** Two-Coin Tobias flipped two cards. [Flipped] with the one that counts follows. */
+    data class TurnedUp(val player: Int, val cards: List<Card>) : GameEvent
+
+    /** Madame Vesper shows the second card of her draw. */
+    data class Revealed(val player: Int, val card: Card) : GameEvent
+
+    /** Grit Callahan took the top discard. */
+    data class TookDiscard(val player: Int, val card: Card) : GameEvent
+
+    /** Scrap Hattie traded [cards] for a life. [LifeGained] follows. */
+    data class Patched(val player: Int, val cards: List<Card>) : GameEvent
     data class LivesLost(val player: Int, val count: Int) : GameEvent
     data class LifeGained(val player: Int) : GameEvent
     data class TurnLost(val player: Int) : GameEvent
